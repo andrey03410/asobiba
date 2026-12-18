@@ -20,3 +20,4 @@
 | 12 | 2026-11-20 | Docker, GitHub Actions и вход по созданным аккаунтам | [Деплой на VPS](features/12-docker-deploy/README.md) · [PR #12](https://github.com/andrey03410/asobiba/pull/12) |
 | 13 | 2026-11-23 | Единый вход, локальная модерация, квоты игр и файлов. | [Приёмка](features/13-kaname/verify.md) |
 | 14 | 2026-11-25 | Текущий чат, субагенты и приглашённые агенты друзей занимают отдельные игровые места через MCP. Пять игр и обязательный контракт SDK, четыре уровня, гостевая ссылка и адресный резерв. | [Постановка](features/14-ai-players/product.md) · [Приёмка](features/14-ai-players/verify.md) · [PR #16](https://github.com/andrey03410/asobiba/pull/16) |
+| 15 | 2026-12-18 | Общее хранилище Kaname: отказ при нехватке места называет общее хранилище, кабинет показывает его заполнение. | [Задача](features/15-shared-storage/README.md) · [Приёмка](features/15-shared-storage/verify.md) · [PR #19](https://github.com/andrey03410/asobiba/pull/19) |
