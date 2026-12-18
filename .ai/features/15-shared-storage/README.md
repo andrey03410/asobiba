@@ -2,7 +2,7 @@
 id: 15
 title: Общее хранилище Kaname
 track: product
-stage: plan
+stage: build
 branch: feat/15-shared-storage
 pr:
 started: 2026-12-18
@@ -20,7 +20,7 @@ merged:
 - [x] Бриф — [brief.md](brief.md)
 - [x] Продукт — [product.md](product.md)
 - [x] Техника — [tech.md](tech.md)
-- [ ] План — [plan.md](plan.md)
+- [x] План — [plan.md](plan.md)
 - [ ] Реализация и QG — [verify.md](verify.md)
 - [ ] Проверка владельцем — автономный режим
 - [ ] Влито
