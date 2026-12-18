@@ -1,5 +1,5 @@
 import { grantForUser } from "../kaname";
-import { checkPublishedBytes, withOwnerPool } from "../pool-lock";
+import { checkPublishedBytes, poolFullMessage, withOwnerPool } from "../pool-lock";
 import { createWriteStream } from "node:fs";
 import { mkdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
@@ -88,7 +88,7 @@ export class AssetService {
     try {
       const limiter = new Transform({ transform(chunk: Buffer, _encoding, callback) {
         bytes += chunk.length;
-        if (limit !== null && used + bytes > limit) return callback(conflict("asset_quota","Недостаточно места в пуле."));
+        if (limit !== null && used + bytes > limit) return callback(conflict("asset_quota",poolFullMessage()));
         callback(bytes > MAX_MEDIA_BYTES ? new HttpError(413, "too_big", "Файл больше 1 ГиБ") : null, chunk);
       } });
       // Backpressure bounds memory independently of a file's length or declared Content-Length.
