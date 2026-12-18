@@ -68,7 +68,7 @@ export function registerKanamePanel(app: FastifyInstance, context: Services) {
   app.get("/api/kaname/account", async (request) => {
     const grant = await principal(request);
     if (!grant) throw problem(403, "Нет доступа.");
-    return { limits: grant.limits, role: grant.role, usage: await usage(context, grant.subject) };
+    return { limits: grant.limits, role: grant.role, storage: grant.storage, usage: await usage(context, grant.subject) };
   });
   app.addContentTypeParser(
     "application/x-www-form-urlencoded",

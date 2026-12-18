@@ -33,6 +33,8 @@ it("uses the central Asobiba scope for sessions, MCP, concurrent saves, uploads 
           groups: null,
         },
         permissions: { heavy: false, html: true },
+        // Kaname 06: limits.storageBytes is the shared pool minus the other sites.
+        storage: { poolBytes: 5_000_000_000, usedBytes: 0, byService: { douga: 0, hibiki: 0, asobiba: 0, tsudoi: 0 }, unreported: [] },
       }),
     );
   });
@@ -75,7 +77,10 @@ it("uses the central Asobiba scope for sessions, MCP, concurrent saves, uploads 
     await t.services.assets.save(user.id, { body: PNG_1x1, name: "pixel.png", source: "upload" });
     await expect(
       t.services.assets.save(user.id, { body: PNG_1x1, name: "second.png", source: "upload" }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "asset_quota", message: "Недостаточно места в общем хранилище. Освободите место в любом сервисе." });
+    const account = (await t.app.inject({ url: "/api/kaname/account", cookies })).json();
+    expect(account.storage).toMatchObject({ poolBytes: 5_000_000_000 });
+    expect(account.usage.storageBytes).toBe(PNG_1x1.length);
     const reportUrl = "/internal/kaname/v1/usage/tester";
     expect(
       (await t.app.inject({ url: reportUrl, headers: { authorization: "Bearer service-token" } })).statusCode,

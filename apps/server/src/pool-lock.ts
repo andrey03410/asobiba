@@ -1,5 +1,11 @@
 import type { Prisma } from "./generated/prisma/client";
+import { kanameEnabled } from "@kaname/service-client";
 import { conflict } from "./http-errors";
+
+/** Kaname 06: storage is one pool for all sites, so the refusal names the shared storage. */
+export function poolFullMessage(local = "Недостаточно места в пуле.") {
+  return kanameEnabled() ? "Недостаточно места в общем хранилище. Освободите место в любом сервисе." : local;
+}
 
 // Normal uploads and Douga imports spend the same owner's disk allowance.
 const owners = new Map<string, Promise<void>>();
@@ -33,5 +39,5 @@ export async function checkPublishedBytes(tx: Prisma.TransactionClient, ownerId:
     (sum, file) => sum + BigInt(file.bytes),
     BigInt(assets._sum.bytes ?? 0) + BigInt(manifests._sum.manifestBytes ?? 0),
   );
-  if (used > BigInt(limit)) throw conflict("asset_quota", "Недостаточно места в пуле.");
+  if (used > BigInt(limit)) throw conflict("asset_quota", poolFullMessage());
 }

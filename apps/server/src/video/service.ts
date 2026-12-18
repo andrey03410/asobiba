@@ -1,5 +1,5 @@
 import { grantForUser } from "../kaname";
-import { checkPublishedBytes, withOwnerPool } from "../pool-lock";
+import { checkPublishedBytes, poolFullMessage, withOwnerPool } from "../pool-lock";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -224,7 +224,7 @@ export class VideoService {
     const limit=grant ? grant.limits.storageBytes : MAX_USER_ASSET_BYTES;
     const manifestBytes = grant ? Buffer.byteLength(JSON.stringify(parsed)) : 0;
     if (limit !== null && (assets._sum.bytes ?? 0) + (await this.poolBytes(ownerId)) + added + manifestBytes > limit)
-      throw conflict("asset_quota", "Недостаточно свободного места в пуле. Удалите файлы или снимки.");
+      throw conflict("asset_quota", poolFullMessage("Недостаточно свободного места в пуле. Удалите файлы или снимки."));
 
     // Files this import brought: a failed import takes them away again.
     const fresh: string[] = [];
