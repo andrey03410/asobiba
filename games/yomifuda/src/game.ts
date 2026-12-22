@@ -192,6 +192,7 @@ export const yomifuda = defineGame<YomifudaRules, YomifudaVisual, YomifudaState,
   currentSeats: (s) => s.hands.flatMap((_, seat) => canPlay(s, seat) || canReady(s, seat) ? [seat] : []),
   turnId: (s) => `${s.round}:${s.phase}`,
   turnBudgetSeconds: () => 0,
+  secretRules: true,
   timeoutPolicy: "skip",
   legalActions: (s, seat) => canPlay(s, seat) ? s.hands[seat].map((cardId) => ({ type: "play", round: s.round, cardId })) : canReady(s, seat) ? [{ type: "ready", round: s.round }] : [],
   playerView: (view, _seat, _now, handles = new PlayerHandles()) => {

@@ -73,6 +73,8 @@ export interface GameClient<Component = unknown, Icon = unknown> {
   gameId: string;
   /** The board owns the turn indicator and timer on the stage. */
   stageHud?: "board";
+  /** The board shows the outcome itself: no common result card on the stage. */
+  stageResult?: "board";
   /** Public breakdown rendered in the common result card. */
   resultSummary?(match: MatchView, config: ConfigDocument): { seat: number; label: string; detail: string }[];
   Board: Component;

@@ -18,6 +18,7 @@
     "@asobiba/game-jinchi": "*",
     "@asobiba/game-russkoe-pole": "*",
     "@asobiba/game-quizor": "*",
+    "@asobiba/game-sorting": "*",
     "@asobiba/video": "*",
     "@asobiba/game-yomifuda": "*"
   },

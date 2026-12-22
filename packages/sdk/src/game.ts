@@ -169,6 +169,16 @@ export interface GameDefinition<R = unknown, V = unknown, S = unknown, A = unkno
    * keep the original. Games use this to hide secret answers.
    */
   presentRules?(rules: R): R;
+  /**
+   * The rules hide a surprise even from their author (a deck, a character pool):
+   * public validation returns `presentRules` instead of the normalized document.
+   */
+  secretRules?: boolean;
+  /**
+   * At match start the server sends the system control `{type:"host-seat", seat}`:
+   * the host's seat, or null when the host watches (a shared screen).
+   */
+  needsHostSeat?: boolean;
 
   setup(ctx: SetupContext<R>): S;
   /** Initialize a new series round with any game-specific continuity. */

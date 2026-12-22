@@ -104,6 +104,7 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [informationOpen, setInformationOpen] = useState(false);
   const boardHud = client.stageHud === 'board';
+  const boardResult = client.stageResult === "board";
   const [resultHidden, setResultHidden] = useState(false);
   // While the board holds (a wheel still spinning), the HUD shows the match as it
   // was before the update that started the animation. The board reports the hold
@@ -212,6 +213,11 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
         <div className="stage-tools">
           {!online && <span className="stage-chip is-warn">нет связи…</span>}
           {mySeat === null && <span className="stage-chip">{controlRole === "presenter" ? "ведущий" : "зритель"}</span>}
+          {boardResult && match.phase === "finished" && onPlayAgain && (
+            <button type="button" className="stage-btn" disabled={busy} onClick={onPlayAgain}>
+              Сыграть ещё
+            </button>
+          )}
           {!paused && match.phase !== "finished" && onPauseChange && (
             <button type="button" className="stage-btn" aria-label="Поставить на паузу" disabled={busy} onClick={() => onPauseChange(true)}>
               Пауза
@@ -261,7 +267,7 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
           </div>
         )}
 
-        {result && !resultHidden && (
+        {result && !boardResult && !resultHidden && (
           <div className="stage-result" role="dialog" aria-label="Итог партии">
             <div className={`stage-result-card${mySeat !== null && result.winners.length === 1 && result.winners[0] === mySeat ? " is-win" : ""}`}>
               <p className="stage-result-kicker">Итог партии</p>

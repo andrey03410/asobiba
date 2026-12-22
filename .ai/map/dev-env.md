@@ -87,6 +87,13 @@ Cookies peers для возобновления лежат только в иг�
 Для браузерного showcase нужны showcase-config.json и собственные портреты в storage/verification/09-yomifuda/;
 протокол без браузера работает без них, с необязательным imported-portraits.json для ACL реальных картинок.
 
+## Живая проверка Раскладки
+
+`node scripts/verify-sorting.mjs` против запущенного dev и `seed-verify` (четыре аккаунта: verify-a — телевизор).
+`--browser --look sakura --preset own-categories --rounds 2` открывает лобби для браузера, `--wait-start` ждёт строку в stdin
+перед стартом, `--host-plays` сажает хозяина игроком. Чтобы не трогать свою базу, задайте dev и seed-verify
+`DATABASE_URL` и `ASOBIBA_STORAGE_DIR` внутри `storage/verification/`.
+
 ## История
 
 - [задача 01](../features/01-rebuild/README.md) — пересборка на TypeScript, монорепо, SQLite и миграции
