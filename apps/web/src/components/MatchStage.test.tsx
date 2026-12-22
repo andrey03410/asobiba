@@ -295,3 +295,11 @@ it('names the actual shared Yomifuda winners in the common final dialog', () => 
   for (const seat of winners) expect(heading).toContain(`Person${seat}`);
   expect(heading).not.toContain(`Person${[0, 1, 2].find(s => !winners.includes(s))}`);
 });
+
+it("leaves the final screen to a board that shows the outcome itself", () => {
+  const finished = view({ phase: "finished", result: { winners: [], draw: false, scores: [0, 0] } });
+  expect(render(finished)).toContain("Итог партии");
+  const html = render(finished, { client: { ...client, stageResult: "board" }, onPlayAgain: () => {} });
+  expect(html).not.toContain("Итог партии");
+  expect(html).toContain("Сыграть ещё");
+});

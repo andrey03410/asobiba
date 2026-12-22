@@ -1,12 +1,12 @@
-import type { Category, Character } from "./rules";
+import type { Category, Item } from "./rules";
 
-export type PublicCharacter = Pick<Character, "id" | "name" | "title" | "image">;
-/** categoryId by character id; null — did not make it. */
+export type PublicItem = Pick<Item, "id" | "kind" | "name" | "title" | "image">;
+/** categoryId by card id; null — did not make it. */
 export type Placement = Record<string, string | null>;
 
 export interface PlayedRound {
   blockId: string;
-  items: PublicCharacter[];
+  items: PublicItem[];
   bySeat: Placement[];
 }
 export interface FinaleBlock {
@@ -15,11 +15,11 @@ export interface FinaleBlock {
   ordered: boolean;
   categories: Category[];
   /** Who was put into the category most often. Several on a tie. */
-  leaders: { categoryId: string; items: PublicCharacter[]; count: number }[];
+  leaders: { categoryId: string; items: PublicItem[]; count: number }[];
   /** Ordered blocks only: the shared tier list, best first inside a tier. */
-  tiers?: { categoryId: string; items: PublicCharacter[] }[];
-  /** The character that split the table the most. Absent when everybody agreed. */
-  contested?: { item: PublicCharacter; votes: { categoryId: string; count: number }[] };
+  tiers?: { categoryId: string; items: PublicItem[] }[];
+  /** The card that split the table the most. Absent when everybody agreed. */
+  contested?: { item: PublicItem; votes: { categoryId: string; count: number }[] };
 }
 export interface Finale {
   blocks: FinaleBlock[];

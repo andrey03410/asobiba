@@ -1,10 +1,10 @@
 import { actionError, defineGame, seriesSchema, type GameContext, type GameControlContext, type RoundResult } from "@asobiba/sdk";
 import { z } from "zod";
-import { buildFinale, type Finale, type PlayedRound, type Placement, type PublicCharacter } from "./finale";
+import { buildFinale, type Finale, type PlayedRound, type Placement, type PublicItem } from "./finale";
 import { SORTING_GUIDE } from "./guide";
 import { SORTING_INFO, SORTING_PROMPT_EXAMPLES, SORTING_TUNING, summarizeSortingConfig } from "./information";
 import { SORTING_PRESETS } from "./presets";
-import { checkRules, rulesSchema, TONES, ICONS, visualSchema, type Block, type Category, type Character, type SortingRules, type SortingVisual } from "./rules";
+import { checkRules, rulesSchema, TONES, ICONS, visualSchema, type Block, type Category, type Item, type SortingRules, type SortingVisual } from "./rules";
 import { ABSENT_MS, COUNTDOWN_MS, NEXT_GUARD_MS, revealMs } from "./timing";
 
 const key = z.string().min(1).max(60);
@@ -36,7 +36,7 @@ export interface SortingView {
   blockRound: number;
   blockRounds: number;
   /** Characters of this round only. Future sets never leave the server. */
-  items: PublicCharacter[];
+  items: PublicItem[];
   seat: number | null;
   players: { seat: number; ready: boolean; online: boolean }[];
   /** The viewer's own choice; null for spectators. */
@@ -78,17 +78,17 @@ export interface SortingState {
 }
 type Ctx = GameContext<SortingRules>;
 
-export function publicCharacter(c: Character): PublicCharacter {
-  return { id: c.id, name: c.name, title: c.title, image: { ...c.image } };
+export function publicItem(c: Item): PublicItem {
+  return { id: c.id, kind: c.kind, name: c.name, title: c.title, image: { ...c.image } };
 }
 function publicBlock(b: Block): PublicBlock {
   return { id: b.id, title: b.title, ordered: b.ordered, categories: b.categories.map((c) => ({ ...c })) };
 }
 const planned = (s: SortingState) => s.plan[s.round - 1]!;
 const block = (s: SortingState) => s.rules.blocks[planned(s).block]!;
-function items(s: SortingState): Character[] {
+function items(s: SortingState): Item[] {
   const b = block(s);
-  return planned(s).items.map((id) => b.characters.find((c) => c.id === id)!);
+  return planned(s).items.map((id) => b.items.find((c) => c.id === id)!);
 }
 const emptyPlacement = (ids: string[]): Placement => Object.fromEntries(ids.map((id) => [id, null]));
 const complete = (p: Placement) => Object.values(p).every((v) => v !== null);
@@ -115,7 +115,7 @@ function put(p: Placement, item: string, category: string | null, categories: Ca
   return next;
 }
 function advance(s: SortingState, now: number): SortingState {
-  const history = [...s.history, { blockId: block(s).id, items: items(s).map(publicCharacter), bySeat: s.placements }];
+  const history = [...s.history, { blockId: block(s).id, items: items(s).map(publicItem), bySeat: s.placements }];
   if (s.round < s.plan.length) return openRound({ ...s, history }, s.round + 1, now);
   return { ...s, history, phase: "finished", finishedAt: now };
 }
@@ -130,20 +130,20 @@ function applyAction(s: SortingState, seat: number, action: SortingAction, ctx: 
   let placement = own;
   let ready = false;
   if (action.type === "ready") {
-    if (action.ready && !complete(own)) return actionError("incomplete", "Сначала разложите всех");
+    if (action.ready && !complete(own)) return actionError("incomplete", "Сначала разложите все карточки");
     ready = action.ready;
   } else if (action.type === "place") {
-    if (!Object.hasOwn(own, action.item)) return actionError("unknown_item", "Такого персонажа нет в раунде");
+    if (!Object.hasOwn(own, action.item)) return actionError("unknown_item", "Такой карточки нет в раунде");
     if (action.category !== null && !known(action.category)) return actionError("unknown_category", "Нет такой категории");
     placement = put(own, action.item, action.category, categories);
   } else {
     placement = emptyPlacement(Object.keys(own));
     for (const { item, category } of action.placements) {
-      if (!Object.hasOwn(own, item)) return actionError("unknown_item", "Такого персонажа нет в раунде");
+      if (!Object.hasOwn(own, item)) return actionError("unknown_item", "Такой карточки нет в раунде");
       if (!known(category)) return actionError("unknown_category", "Нет такой категории");
       placement = put(placement, item, category, categories);
     }
-    if (!complete(placement)) return actionError("incomplete", "Разложите каждого персонажа; в категорию capacity one помещается только один");
+    if (!complete(placement)) return actionError("incomplete", "Разложите каждую карточку; в категорию capacity one помещается только одна");
     ready = true;
   }
   return settle({ ...s, placements: s.placements.map((p, i) => i === seat ? placement : p), ready: s.ready.map((r, i) => i === seat ? ready : r) }, ctx.now);
@@ -198,7 +198,7 @@ function view(s: SortingState, seat: number | null): SortingView {
   const open = s.phase === "review" || s.phase === "finished" || (s.phase === "reveal" && (own === null || !screen));
   return {
     phase: s.phase, round: s.round, totalRounds: s.plan.length, block: publicBlock(b), blockRound: p.blockRound, blockRounds: b.rounds,
-    items: items(s).map(publicCharacter), seat: own,
+    items: items(s).map(publicItem), seat: own,
     players: s.ready.map((ready, i) => ({ seat: i, ready, online: s.online[i]! })),
     mine: own === null ? null : { ...s.placements[own]! },
     table: open ? s.placements.map((x) => ({ ...x })) : null,
@@ -223,7 +223,7 @@ const RESULT: RoundResult = { winners: [], losers: [], draw: false, reason: "sor
 
 export const sorting = defineGame<SortingRules, SortingVisual, SortingState, SortingAction, SortingView>({
   id: "sorting", version: 1, title: "Раскладка", kind: "turn",
-  summary: "Разложите персонажей по категориям с телефонов и смотрите раскрытие на общем экране",
+  summary: "Разложите персонажей, аниме или что угодно по категориям с телефонов и смотрите раскрытие на общем экране",
   seriesSchema: seriesSchema.unwrap().extend({
     rounds: z.literal(1, { error: "Раунды задаются в rules.blocks[].rounds; series.rounds должно быть 1" }).default(1)
       .meta({ description: "Всегда 1: раунды игры задаются в блоках" }),
@@ -236,7 +236,7 @@ export const sorting = defineGame<SortingRules, SortingVisual, SortingState, Sor
   setup: (ctx) => {
     const rules = structuredClone(ctx.rules);
     const plan = rules.blocks.flatMap((b, index): PlannedRound[] => {
-      const ids = ctx.rng.shuffle(b.characters.map((c) => c.id));
+      const ids = ctx.rng.shuffle(b.items.map((c) => c.id));
       return Array.from({ length: b.rounds }, (_, r) => ({ block: index, blockRound: r + 1, items: ids.slice(r * b.perRound, (r + 1) * b.perRound) }));
     });
     const seats = Array.from({ length: ctx.seats }, (_, i) => i);
@@ -255,7 +255,7 @@ export const sorting = defineGame<SortingRules, SortingVisual, SortingState, Sor
   legalActions: (s, seat, ctx) => s.phase === "choose" && validSeat(s, seat) && !s.ready[seat] ? [randomSort(s, ctx)] : [],
   playerActions: (v, seat) => v.seat === seat && v.phase === "choose" && !v.players[seat]?.ready ? [{
     type: "sort",
-    description: "Разложите каждого персонажа раунда ровно один раз. В категорию capacity one помещается только один.",
+    description: "Разложите каждую карточку раунда ровно один раз: персонажа или произведение, см. items[].kind. В категорию capacity one помещается только одна.",
     fields: { round: v.round, placements: { type: "array", minItems: v.items.length, maxItems: v.items.length, items: { type: "object", additionalProperties: false,
       required: ["item", "category"], properties: { item: { enum: v.items.map((i) => i.id) }, category: { enum: v.block.categories.map((c) => c.id) } } } } },
   }] : [],
@@ -263,7 +263,7 @@ export const sorting = defineGame<SortingRules, SortingVisual, SortingState, Sor
   roundResult: (s) => s.phase === "finished" ? RESULT : null,
   view,
   presentRules: (r) => ({ players: r.players, choiceSeconds: r.choiceSeconds, tempo: r.tempo, blocks: r.blocks.map((b) => ({ id: b.id, title: b.title,
-    categories: b.categories.map((c) => ({ ...c })), ordered: b.ordered, perRound: b.perRound, rounds: b.rounds, characters: [], poolSize: b.poolSize })) }),
+    categories: b.categories.map((c) => ({ ...c })), ordered: b.ordered, perRound: b.perRound, rounds: b.rounds, items: [], poolSize: b.poolSize, contents: b.contents })) }),
   guide: SORTING_GUIDE, presets: SORTING_PRESETS,
   ai: [
     { role: "observer", description: "Следит за общим экраном: кто готов и что получилось в таблице.", example: "Подведи итог раунда." },
@@ -275,14 +275,14 @@ export const sorting = defineGame<SortingRules, SortingVisual, SortingState, Sor
     const same = shown && shown.length > 1 ? v.items.filter((item) => shown.every((p) => p[item.id] && p[item.id] === shown[0]![item.id])) : [];
     return {
       state: { phase: v.phase, round: v.round, totalRounds: v.totalRounds, title: v.block.title, players: v.players,
-        items: v.items.map((item) => ({ name: item.name, title: item.title, ...(shown ? { choices: shown.map((p) => label(p[item.id])) } : {}) })) },
+        items: v.items.map((item) => ({ kind: item.kind, name: item.name, title: item.title, ...(shown ? { choices: shown.map((p) => label(p[item.id])) } : {}) })) },
       ...(shown ? { comment: { key: String(v.round), text: same.length
         ? `Раунд ${v.round}: единогласно ${same.map((item) => `${item.name} — ${label(shown[0]![item.id])}`).join(", ")}`
         : `Раунд ${v.round}: мнения разошлись` } } : {}),
     };
   },
   slots: [
-    { path: "rules.blocks[].characters[].image", title: "Портрет персонажа", accepts: ["asset", "preset"], advice: "Вертикальный портрет от 400×560, лицо в верхней половине. demo — только учебные" },
+    { path: "rules.blocks[].items[].image", title: "Портрет или постер", accepts: ["asset", "preset"], advice: "Персонаж: вертикальный портрет от 400×560, лицо в верхней половине. kind poster: официальный постер целиком от 400×560, название и края не обрезаются. demo — только учебные" },
     { path: "rules.blocks[].categories[].image", title: "Картинка категории", accepts: ["asset"], advice: "Квадрат от 256×256 на прозрачном фоне. Видна всем до игры" },
     { path: "visual.background", title: "Фон", accepts: ["asset"], advice: "16:9 от 1280×720, без персонажей игры: фон виден заранее" },
   ],

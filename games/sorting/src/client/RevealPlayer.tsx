@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MeasureText } from "@douga/video/typography-types";
-import type { FinaleBlock, Placement, PublicCharacter } from "../finale";
+import type { FinaleBlock, Placement, PublicItem } from "../finale";
 import type { PublicBlock } from "../game";
 import type { SortingRules, SortingVisual } from "../rules";
 import { BODY_FAMILY, LOOK } from "./looks";
@@ -39,15 +39,15 @@ class Boundary extends Component<{ children: ReactNode; onFail: () => void }, { 
 interface Props {
   visual: SortingVisual; tempo: SortingRules["tempo"]; frame: Frame; reduced: boolean; names: string[]; assetUrl: (id: string) => string;
   startedAt: number; clockOffset: number; muted: boolean;
-  content: { kind: "reveal"; block: PublicBlock; items: PublicCharacter[]; table: Placement[] } | { kind: "finale"; blocks: FinaleBlock[] };
+  content: { kind: "reveal"; block: PublicBlock; items: PublicItem[]; table: Placement[] } | { kind: "finale"; blocks: FinaleBlock[] };
   onDuration?: (ms: number) => void;
   onFail: () => void;
 }
 /** Plays a plan in step with the server clock: a late viewer joins at the right moment. */
 export function RevealPlayer({ visual, tempo, frame, reduced, names, assetUrl, startedAt, clockOffset, muted, content, onDuration, onFail }: Props) {
   const look = LOOK[visual.look];
-  const images = content.kind === "reveal" ? content.items.map((i) => i.image) : content.blocks.flatMap((b) => b.leaders.flatMap((l) => l.items.slice(0, 1).map((i) => i.image)));
-  const art = useArt(images, visual.look, assetUrl);
+  const shown = content.kind === "reveal" ? content.items : content.blocks.flatMap((b) => b.leaders.flatMap((l) => l.items.slice(0, 1)));
+  const art = useArt(shown, visual.look, assetUrl);
   const [built, setBuilt] = useState<RevealPlan | null>(null);
   const key = JSON.stringify([content, names, visual, tempo, frame, reduced]);
   useEffect(() => {

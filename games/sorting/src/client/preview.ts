@@ -1,12 +1,18 @@
 import { createRng, isActionError, type ConfigDocument, type MatchView } from "@asobiba/sdk";
 import { sorting } from "../game";
-import { demoCharacters } from "../presets";
+import { demoCharacters, demoPosters } from "../presets";
 import type { SortingRules } from "../rules";
+
+/** The preview keeps the kind of cards: posters must be judged as posters. */
+function demoItems(block: SortingRules["blocks"][number]) {
+  if (block.contents === "posters") return demoPosters();
+  return block.contents === "mixed" ? [...demoCharacters(3), ...demoPosters(3)] : demoCharacters();
+}
 
 /** Own categories and look, invented people: a preview must not open the surprise. */
 export function previewMatch(config: ConfigDocument, moment: "start" | "end", seed: number): MatchView {
   const own = config.rules as SortingRules;
-  const rules: SortingRules = { ...own, blocks: own.blocks.map((b, i) => i ? { ...b, characters: [] } : { ...b, characters: demoCharacters(), rounds: 1 }).slice(0, 1) };
+  const rules: SortingRules = { ...own, blocks: own.blocks.map((b, i) => i ? { ...b, items: [] } : { ...b, items: demoItems(b), rounds: 1 }).slice(0, 1) };
   const ctx = { rules, seats: rules.players, rng: createRng(seed), now: 0 };
   let state = sorting.setup({ ...ctx, round: 1, firstSeat: 0 });
   const act = (seat: number) => {

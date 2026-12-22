@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PublicCharacter } from "../finale";
+import type { PublicItem } from "../finale";
 import { visualSchema, type Category, type LookId, type Portrait, type SortingVisual } from "../rules";
 import { ICON, LOOK, type Look } from "./looks";
 import { demoPortraitUri } from "./portraits";
@@ -45,32 +45,32 @@ export function useFit(width: number, height: number) {
   return { ref, scale };
 }
 
-/** A small or landscape picture whole on its own blur, baked into one 3:4 portrait: the engine cannot clip a blur. */
-function framed(image: HTMLImageElement): string {
+/** A picture whole on its own blur, baked for its card: the engine cannot clip a blur. */
+function framed(image: HTMLImageElement, width: number, height: number): string {
   const small = document.createElement("canvas"), canvas = document.createElement("canvas");
-  const cover = (ctx: CanvasRenderingContext2D, w: number, h: number, fit: "min" | "max") => {
+  const draw = (ctx: CanvasRenderingContext2D, w: number, h: number, fit: "min" | "max") => {
     const scale = Math[fit](w / image.naturalWidth, h / image.naturalHeight), iw = image.naturalWidth * scale, ih = image.naturalHeight * scale;
     ctx.drawImage(image, (w - iw) / 2, (h - ih) / 2, iw, ih);
   };
-  small.width = 12; small.height = 16; canvas.width = 600; canvas.height = 800;
+  small.width = 12; small.height = Math.max(4, Math.round(12 * height / width));
+  canvas.width = Math.round(width * 1.5); canvas.height = Math.round(height * 1.5);
   const tiny = small.getContext("2d"), ctx = canvas.getContext("2d");
   if (!tiny || !ctx) return image.src;
-  cover(tiny, 12, 16, "max");
+  draw(tiny, small.width, small.height, "max");
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(small, 0, 0, 600, 800);
-  cover(ctx, 600, 800, "min");
-  return canvas.toDataURL("image/jpeg", .9);
+  ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
+  draw(ctx, canvas.width, canvas.height, "min");
+  return canvas.toDataURL("image/jpeg", .92);
 }
 
-const known = new Map<string, Promise<string>>();
-/** Decoded and ready to draw: what the plan should show for a source. */
-function loadArt(src: string): Promise<string> {
+const known = new Map<string, Promise<HTMLImageElement | null>>();
+function loadImage(src: string): Promise<HTMLImageElement | null> {
   let pending = known.get(src);
   if (!pending) {
     pending = new Promise((resolve) => {
       const image = new Image();
-      image.onload = () => { try { resolve(needsFrame(image.naturalWidth, image.naturalHeight) ? framed(image) : src); } catch { resolve(src); } };
-      image.onerror = () => { known.delete(src); resolve(src); };
+      image.onload = () => resolve(image);
+      image.onerror = () => { known.delete(src); resolve(null); };
       image.src = src;
     });
     known.set(src, pending);
@@ -78,20 +78,33 @@ function loadArt(src: string): Promise<string> {
   }
   return pending;
 }
-/** Portraits measured and decoded before the reveal starts; null while loading. */
-export function useArt(images: Portrait[], look: LookId, assetUrl: (id: string) => string): ((image: Portrait) => string) | null {
-  const sources = images.map((image) => portraitSrc(image, look, assetUrl)), key = sources.join("\n");
-  const [loaded, setLoaded] = useState<{ key: string; art: Map<string, string> } | null>(null);
+/** Source of a picture that fills a card of this size. */
+export type Art = (item: PublicItem, width: number, height: number) => string;
+/** Pictures measured and decoded before the reveal starts; null while loading. */
+export function useArt(items: PublicItem[], look: LookId, assetUrl: (id: string) => string): Art | null {
+  const sources = items.map((item) => portraitSrc(item.image, look, assetUrl)), key = sources.join("\n");
+  const [loaded, setLoaded] = useState<{ key: string; images: Map<string, HTMLImageElement | null> } | null>(null);
   useEffect(() => {
     let active = true;
-    void Promise.all(sources.map(loadArt)).then((list) => { if (active) setLoaded({ key, art: new Map(list.map((art, i) => [sources[i]!, art])) }); });
+    void Promise.all(sources.map(loadImage)).then((list) => { if (active) setLoaded({ key, images: new Map(list.map((image, i) => [sources[i]!, image])) }); });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return useMemo(() => {
     if (loaded?.key !== key) return null;
-    return (image) => { const src = portraitSrc(image, look, assetUrl); return loaded.art.get(src) ?? src; };
+    return (item, width, height) => {
+      const src = portraitSrc(item.image, look, assetUrl), image = loaded.images.get(src);
+      if (!image || !(item.kind === "poster" || needsFrame(image.naturalWidth, image.naturalHeight))) return src;
+      try { return framed(image, width, height); } catch { return src; }
+    };
   }, [loaded, key, look, assetUrl]);
+}
+
+/** How a card is called in running text: the first name of a person, the whole name of a work. */
+export const shortName = (item: PublicItem) => item.kind === "poster" ? item.name : item.name.split(" ")[0]!;
+/** One word for everything on the table, for headings and counters. */
+export function itemNoun(items: PublicItem[]): string {
+  return items.every((item) => item.kind === "character") ? "Персонаж" : items.every((item) => item.kind === "poster") ? "Название" : "Карточка";
 }
 
 export function CategoryIcon({ category, size, assetUrl }: { category: Category; size: number; assetUrl: (id: string) => string }) {
@@ -100,20 +113,21 @@ export function CategoryIcon({ category, size, assetUrl }: { category: Category;
 }
 export const toneOf = (look: Look, category: Category): CSSProperties => ({ "--tone": look.tones[category.tone] }) as CSSProperties;
 
-export function PortraitCard({ item, look, assetUrl, index = 0, alt = true }: { item: PublicCharacter; look: LookId; assetUrl: (id: string) => string; index?: number; alt?: boolean }) {
+export function PortraitCard({ item, look, assetUrl, index = 0, alt = true }: { item: PublicItem; look: LookId; assetUrl: (id: string) => string; index?: number; alt?: boolean }) {
   const src = portraitSrc(item.image, look, assetUrl);
-  const [contain, setContain] = useState(false);
+  const [odd, setOdd] = useState(false);
   const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); setContain(false); }, [src]);
-  return <div className="srt-portrait" style={{ "--i": index } as CSSProperties}><div className="srt-portrait-in">
+  useEffect(() => { setFailed(false); setOdd(false); }, [src]);
+  const contain = odd || item.kind === "poster";
+  return <div className={`srt-portrait${item.kind === "poster" ? " is-poster" : ""}`} style={{ "--i": index } as CSSProperties}><div className="srt-portrait-in">
     {contain && <img className="srt-blur" src={src} alt="" />}
     {failed ? <span className="srt-letter" role={alt ? "img" : undefined} aria-label={alt ? item.name : undefined}>{item.name.slice(0, 1)}</span>
       : <img className={contain ? "srt-whole" : undefined} src={src} alt={alt ? item.name : ""} onError={() => setFailed(true)}
-        onLoad={(event) => setContain(needsFrame(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))} />}
+        onLoad={(event) => setOdd(needsFrame(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight))} />}
   </div></div>;
 }
-export function Thumb({ item, look, assetUrl }: { item: PublicCharacter; look: LookId; assetUrl: (id: string) => string }) {
-  return <img className="srt-thumb" src={portraitSrc(item.image, look, assetUrl)} alt="" />;
+export function Thumb({ item, look, assetUrl }: { item: PublicItem; look: LookId; assetUrl: (id: string) => string }) {
+  return <img className={`srt-thumb${item.kind === "poster" ? " is-poster" : ""}`} src={portraitSrc(item.image, look, assetUrl)} alt="" />;
 }
 
 const PETALS = [[94, 26, 2, 15], [79, 18, 9, 19], [64, 22, 5, 17], [47, 16, 13, 21], [33, 24, 7, 18], [20, 18, 15, 20], [101, 20, 11, 16]];

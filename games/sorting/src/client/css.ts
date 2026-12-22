@@ -52,10 +52,13 @@ ${face("Douga Manrope", "manrope-700", 700)}
 .srt-manga :nth-child(2 of .srt-card)>.srt-portrait,.srt-manga .srt-leader:nth-child(even) .srt-portrait{--r:1.4deg}
 .srt-manga :nth-child(3 of .srt-card)>.srt-portrait{--r:2.6deg}
 .srt-sakura .srt-portrait{border:7px solid var(--panel);border-radius:999px 999px 20px 20px;overflow:hidden;box-shadow:0 18px 44px rgba(122,44,76,.26);animation:srt-sway 6s ease-in-out calc(var(--i)*-1.7s) infinite}
+.srt .srt-portrait.is-poster,.srt .srt-pick .srt-portrait.is-poster,.srt .srt-portrait.is-poster .srt-portrait-in{clip-path:none;border-radius:0}
+.srt.srt-sakura .srt-portrait.is-poster,.srt.srt-sakura .srt-pick .srt-portrait.is-poster{border-radius:6px}
 .srt-thumb{flex:none;width:72px;height:72px;object-fit:cover;object-position:50% 28%;background:var(--panel)}
 .srt-holo .srt-thumb{clip-path:polygon(14% 0,100% 0,100% 86%,86% 100%,0 100%,0 14%)}
 .srt-manga .srt-thumb{border:3px solid var(--line)}
 .srt-sakura .srt-thumb{border-radius:50%}
+.srt .srt-thumb.is-poster{object-fit:contain;object-position:50% 50%;clip-path:none;border-radius:0;border:0;background:none}
 
 /* TV: choice */
 .srt-cards{--w:240px;display:flex;justify-content:center;gap:40px}
@@ -67,13 +70,16 @@ ${face("Douga Manrope", "manrope-700", 700)}
 .srt-cards[data-count="4"] .srt-card{width:268px}.srt-cards[data-count="5"] .srt-card{width:212px}.srt-cards[data-count="6"] .srt-card{width:178px}
 .srt-card>.srt-portrait{width:var(--w);height:calc(var(--w)*1.325);flex:none}
 .srt-card h2{margin-top:18px;font-size:calc(30px*var(--size));line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:100%}
+.srt-card.is-bare h2{-webkit-line-clamp:3}
+.srt-card:has(.is-poster) h2{font-size:calc(24px*var(--size))}
+.srt-cards:is([data-count="5"],[data-count="6"]) .srt-card:has(.is-poster) h2{font-size:calc(19px*var(--size))}
 .srt-card p{font-size:21px;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .srt-cards[data-count="4"] h2{font-size:calc(26px*var(--size))}
 .srt-cards[data-count="5"] h2,.srt-cards[data-count="6"] h2{font-size:calc(24px*var(--size))}
 .srt-cards[data-count="5"] p,.srt-cards[data-count="6"] p{font-size:18px}
-.srt-bottom{min-height:56px;display:flex;justify-content:center;padding-inline:190px}
+.srt-bottom{min-height:56px;display:flex;justify-content:center;padding-inline:185px}
 .srt-ready{display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
-.srt-ready li{display:flex;align-items:center;gap:12px;height:56px;padding:0 24px;font-weight:700;font-size:22px;background:var(--panel);transition:background .3s,color .3s}
+.srt-ready li{display:flex;align-items:center;gap:10px;height:56px;padding:0 20px;font-weight:700;font-size:21px;background:var(--panel);transition:background .3s,color .3s}
 .srt-ready li span{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srt-ready small{font-size:inherit;font-weight:500}
 .srt-ready .is-ready{background:var(--accent);color:var(--on-accent);animation:srt-pop .4s cubic-bezier(.2,1.6,.4,1)}
@@ -128,6 +134,7 @@ ${face("Douga Manrope", "manrope-700", 700)}
 .srt-screen .srt-table td,.srt-screen .srt-table tbody th{font-size:26px;font-weight:700}
 .srt-screen .srt-by-player tbody th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srt-screen .srt-by-player .srt-corner{width:22%}
+.srt-screen .srt-by-player.has-posters td{font-size:20px;line-height:1.2}
 .srt-screen .srt-by-item .srt-corner{width:28%}
 .srt-screen .srt-by-item .srt-thumb{width:60px;height:60px}
 .srt-screen .srt-by-item td,.srt-screen .srt-by-item th{padding:7px 14px}
@@ -213,7 +220,7 @@ ${face("Douga Manrope", "manrope-700", 700)}
 .srt-slots:not([data-count="2"],[data-count="3"]) .srt-slot strong{font-size:min(calc(19px*var(--size)),var(--fit))}
 .srt .srt-slot.is-full{background:var(--tone);color:var(--on-tone)}
 .srt-inside{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700}
-.srt-inside em{font-style:normal}
+.srt-inside em{font-style:normal;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srt-inside .srt-thumb{width:48px;height:48px}
 .srt-inside .srt-thumb+.srt-thumb{margin-left:-24px}
 .srt-slots:not([data-count="2"],[data-count="3"],[data-count="4"]) .srt-inside em{display:none}

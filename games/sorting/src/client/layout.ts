@@ -27,7 +27,7 @@ export function laneBoxes(count: number, area: Box): Box[] {
 }
 export const clip = (w: number, h: number, c: number) => `M${c} 0 L${w} 0 L${w} ${h - c} L${w - c} ${h} L0 ${h} L0 ${c} Z`;
 
-/** What the table says about one character once every chip has landed. */
+/** What the table says about one card once every chip has landed. */
 export function verdict(item: string, table: Placement[], categories: Category[]): { text: string; category: Category | null } | null {
   const votes = table.map((p) => p[item]).filter((v): v is string => Boolean(v));
   if (votes.length < 2) return null;

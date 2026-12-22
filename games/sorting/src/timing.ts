@@ -10,10 +10,10 @@ export const NEXT_GUARD_MS = 600;
 export function rhythm(tempo: SortingRules["tempo"]) {
   return tempo === "calm" ? { intro: 1600, step: 1000, hold: 2400 } : { intro: 1100, step: 650, hold: 1700 };
 }
-export function characterMs(tempo: SortingRules["tempo"], seats: number): number {
+export function itemMs(tempo: SortingRules["tempo"], seats: number): number {
   const r = rhythm(tempo);
   return r.intro + r.step * Math.max(1, seats) + r.hold;
 }
-export function revealMs(tempo: SortingRules["tempo"], characters: number, seats: number): number {
-  return characterMs(tempo, seats) * characters;
+export function revealMs(tempo: SortingRules["tempo"], count: number, seats: number): number {
+  return itemMs(tempo, seats) * count;
 }

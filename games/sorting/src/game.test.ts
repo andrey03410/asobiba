@@ -1,6 +1,6 @@
 import { createCatalog, createRng, describeGame, isActionError, Match, presetDocument, simulate, validateConfig, type ConfigDocument } from "@asobiba/sdk";
 import { describe, expect, it } from "vitest";
-import { ABSENT_MS, buildFinale, COUNTDOWN_MS, demoCharacters, KMK, NEXT_GUARD_MS, revealMs, SMASH, sorting, SORTING_GUIDE, TIERS, type SortingRules, type SortingView, type SortingVisual } from "./index";
+import { ABSENT_MS, buildFinale, COUNTDOWN_MS, demoCharacters, demoPosters, KMK, NEXT_GUARD_MS, revealMs, SMASH, sorting, SORTING_GUIDE, TIERS, type SortingRules, type SortingView, type SortingVisual } from "./index";
 
 const catalog = createCatalog([sorting]);
 type Doc = ConfigDocument<SortingRules, SortingVisual>;
@@ -30,30 +30,51 @@ describe("sorting config", () => {
       if (res.ok) expect(simulate(sorting, res.config, { rounds: 10 })).toMatchObject({ finished: 10, issues: [] });
     }
     expect(describeGame(sorting).configSchema).toBeTruthy();
-    for (const word of ["holo", "manga", "sakura", "revealSecrets", "adult"]) expect(SORTING_GUIDE).toContain(word);
+    for (const word of ["holo", "manga", "sakura", "revealSecrets", "adult", "poster"]) expect(SORTING_GUIDE).toContain(word);
   });
   it("points at pool, capacity, duplicate and series mistakes", () => {
-    let c = doc(); c.rules.blocks[0]!.rounds = 5; invalid(c, "rules.blocks[0].characters");
+    let c = doc(); c.rules.blocks[0]!.rounds = 5; invalid(c, "rules.blocks[0].items");
     c = doc(); c.rules.blocks[0]!.perRound = 4; invalid(c, "rules.blocks[0].perRound");
-    c = doc(); c.rules.blocks[0]!.characters[1] = { ...c.rules.blocks[0]!.characters[0]!, id: "copy" }; invalid(c, "rules.blocks[0].characters[1].name");
+    c = doc(); c.rules.blocks[0]!.items[1] = { ...c.rules.blocks[0]!.items[0]!, id: "copy" }; invalid(c, "rules.blocks[0].items[1].name");
     c = doc(); c.rules.blocks[0]!.categories[1]!.id = "kiss"; invalid(c, "rules.blocks[0].categories");
     c = doc(); c.rules.blocks[0]!.poolSize = 3; invalid(c, "rules.blocks[0].poolSize");
     c = doc(); c.series.rounds = 2; invalid(c, "series.rounds");
   });
   it("requires adults next to a romantic category only", () => {
-    const c = doc(); c.rules.blocks[0]!.characters[2]!.adult = false; invalid(c, "rules.blocks[0].characters[2].adult");
-    const tiers = doc(1); tiers.rules.blocks[0]!.characters[2]!.adult = false;
+    const c = doc(); c.rules.blocks[0]!.items[2]!.adult = false; invalid(c, "rules.blocks[0].items[2].adult");
+    const tiers = doc(1); tiers.rules.blocks[0]!.items[2]!.adult = false;
     expect(validateConfig(catalog, tiers).ok).toBe(true);
   });
   it("warns about equal tones and names that are hard to read from a sofa", () => {
-    const c = doc(1); c.rules.blocks[0]!.categories[1]!.tone = "gold"; c.rules.blocks[0]!.characters[0]!.name = "Очень Длинное Имя Персонажа Из Аниме";
+    const c = doc(1); c.rules.blocks[0]!.categories[1]!.tone = "gold"; c.rules.blocks[0]!.items[0]!.name = "Очень Длинное Имя Персонажа Из Аниме";
     const res = validateConfig(catalog, c);
     expect(res.ok && res.issues.map((i) => [i.code, i.severity])).toEqual([["same_tone", "warning"], ["long_name", "warning"]]);
   });
   it("hides the pool in public rules and in the summary", () => {
     const c = doc(), shown = sorting.presentRules!(c.rules), text = JSON.stringify([shown, sorting.summarizeConfig!(c)]);
-    expect(shown.blocks[0]).toMatchObject({ characters: [], poolSize: 12 });
+    expect(shown.blocks[0]).toMatchObject({ items: [], poolSize: 12 });
     for (const person of demoCharacters()) { expect(text).not.toContain(person.name); expect(text).not.toContain(`"${person.id}"`); expect(text).not.toContain(person.title); }
+  });
+});
+
+describe("posters on the cards", () => {
+  const shows = () => { const c = doc(); c.rules.blocks[0] = { ...c.rules.blocks[0]!, rounds: 2, items: demoPosters(), poolSize: 6, contents: "posters" }; return c; };
+  it("takes a work without a caption or an age, even next to a romantic category", () => {
+    const c = shows(); expect(validateConfig(catalog, c)).toMatchObject({ ok: true, issues: [] });
+    c.rules.blocks[0]!.items[0]!.name = "О".repeat(46);
+    expect(validateConfig(catalog, c).issues.map((i) => i.code)).toEqual(["long_name"]);
+    c.rules.blocks[0]!.items[0] = { ...demoCharacters(1)[0]!, adult: false }; invalid(c, "rules.blocks[0].items[0].adult");
+  });
+  it("publishes the kind of the pool and hides what is in it", () => {
+    const c = shows(), text = JSON.stringify([sorting.presentRules!(c.rules), sorting.summarizeConfig!(c)]);
+    expect(sorting.presentRules!(c.rules).blocks[0]).toMatchObject({ items: [], poolSize: 6, contents: "posters" }); expect(text).toContain("На карточках постеры");
+    for (const show of demoPosters()) expect(text).not.toContain(show.name);
+    const mixed = shows(); mixed.rules.blocks[0]!.items[0] = demoCharacters(1)[0]!;
+    const res = validateConfig(catalog, mixed); expect(res.ok && (res.config.rules as SortingRules).blocks[0]!.contents).toBe("mixed");
+  });
+  it("tells players and AI seats what kind of card it is", () => {
+    const t = start({ config: shows() }); expect(t.view(0).items.every((i) => i.kind === "poster")).toBe(true);
+    expect(JSON.stringify(sorting.observeForAgent!(t.view()))).toContain('"kind":"poster"');
   });
 });
 
@@ -153,7 +174,7 @@ describe("sorting flow", () => {
   });
   it("plays blocks in a row, ends with a finale and replays from the log", () => {
     const config = doc();
-    config.rules.blocks = [{ ...config.rules.blocks[0]!, rounds: 1 }, { ...doc(1).rules.blocks[0]!, rounds: 2 }, { ...doc(2).rules.blocks[0]!, rounds: 1, categories: SMASH }];
+    config.rules.blocks = [{ ...config.rules.blocks[0]!, rounds: 1 }, { ...doc(1).rules.blocks[0]!, rounds: 2 }, { ...doc(3).rules.blocks[0]!, rounds: 1, categories: SMASH }];
     const t = start({ config, hostSeat: null }); let at = 0; const titles: string[] = [];
     while (t.match.currentPhase !== "finished") {
       titles.push(t.view().block.title); [0, 1, 2].forEach((s) => t.sort(s, at += 5, s));

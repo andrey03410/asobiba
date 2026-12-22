@@ -1,9 +1,9 @@
 import { compileVideo, createVideoDocument, type AssetManifest, type CompiledVideo, type Rect, type VideoNode } from "@douga/video";
 import type { MeasureText } from "@douga/video/typography-types";
-import type { FinaleBlock, Placement, PublicCharacter } from "../finale";
-import type { Category, Portrait, SortingRules } from "../rules";
+import type { FinaleBlock, Placement, PublicItem } from "../finale";
+import type { Category, SortingRules } from "../rules";
 import type { PublicBlock } from "../game";
-import { characterMs, rhythm } from "../timing";
+import { itemMs, rhythm } from "../timing";
 import { chipGrid, clip, FRAME, labelWidth, laneBoxes, verdict, type Box, type Frame } from "./layout";
 import { ICON, type Look } from "./looks";
 
@@ -15,7 +15,7 @@ export interface PlanInput {
   tempo: SortingRules["tempo"];
   reduced: boolean;
   /** A picture ready to cover a portrait card. */
-  art: (image: Portrait) => string;
+  art: (item: PublicItem, width: number, height: number) => string;
   categoryArt: (category: Category) => string | null;
   names: string[];
   /** An own picture behind the scene: corners cannot be painted over with the plain background colour. */
@@ -83,28 +83,31 @@ const anim = (property: "opacity" | "x" | "y" | "scale" | "rotate", keys: Key[],
 const during = (from: number, to: number) => ({ at: { frame: Math.round(from * FPS / 1000) }, duration: { frame: Math.max(1, Math.round(to * FPS / 1000) - Math.round(from * FPS / 1000)) } });
 
 /** The portrait card of a look with its name plate. Returned nodes share one entrance. */
-function portraitCard(b: Builder, item: PublicCharacter, box: Box, total: number, plate = 96, plain = b.input.plain): VideoNode {
+function portraitCard(b: Builder, item: PublicItem, box: Box, total: number, plate = 96, square = b.input.plain): VideoNode {
   const { look, reduced } = b.input;
-  const art = b.input.art(item.image);
+  // A poster keeps its corners, and its name goes under it, not over it.
+  const poster = item.kind === "poster", plain = square || poster;
   const inset = look.id === "holo" ? 2 : look.id === "manga" ? 5 : 7;
   const inner = { x: box.x + inset, y: box.y + inset, w: box.w - inset * 2, h: box.h - inset * 2 };
+  const face = poster ? { ...inner, h: inner.h - plate } : inner, art = b.input.art(item, face.w, face.h);
   const parts: VideoNode[] = [];
   const wipe: Partial<VideoNode> = look.id === "holo" && !reduced ? { motion: { enter: { name: "wipe-reveal", direction: "down", duration: { sec: .7 } } } } : {};
-  if (look.id === "holo") parts.push(b.path(box, clip(box.w, box.h, 34), look.accent));
+  if (look.id === "holo") parts.push(plain ? b.box(box, look.accent) : b.path(box, clip(box.w, box.h, 34), look.accent));
   if (look.id === "manga") parts.push(b.box({ ...box, x: box.x + 11, y: box.y + 11 }, look.line), b.box(box, look.line));
   if (look.id === "sakura" && plain) parts.push(b.box(box, look.panel, 16));
   else if (look.id === "sakura") parts.push(b.path(box, `M0 ${box.h} L0 ${box.w / 2} ${arch(0, box.w)} L${box.w} ${box.h} Z`, look.panel));
-  parts.push(b.picture(art, inner, "cover", wipe));
+  parts.push(b.picture(art, face, "cover", wipe));
   const plateBg = look.id === "holo" ? "rgba(6,12,22,0.9)" : look.id === "manga" ? "#111111" : "rgba(255,248,247,0.96)";
   const plateText = look.id === "sakura" ? look.text : "#ffffff", plateMuted = look.id === "holo" ? "#a9c8d6" : look.id === "manga" ? "#dcddd8" : look.muted;
   const py = box.y + box.h - inset - plate;
   parts.push(b.box({ x: inner.x, y: py, w: inner.w, h: plate }, plateBg),
-    b.text(item.name, { x: inner.x + 14, y: py + plate * .1, w: inner.w - 28, h: plate * .46 }, 31 * plate / 96, plateText),
-    b.text(item.title, { x: inner.x + 14, y: py + plate * .56, w: inner.w - 28, h: plate * .32 }, 19 * plate / 96, plateMuted, { body: true }));
+    ...(item.title ? [b.text(item.name, { x: inner.x + 14, y: py + plate * .1, w: inner.w - 28, h: plate * .46 }, 31 * plate / 96, plateText),
+      b.text(item.title, { x: inner.x + 14, y: py + plate * .56, w: inner.w - 28, h: plate * .32 }, 19 * plate / 96, plateMuted, { body: true })]
+      : [b.text(item.name, { x: inner.x + 14, y: py + plate * .08, w: inner.w - 28, h: plate * .84 }, 31 * plate / 96, plateText, { lines: item.name.length > 18 ? 2 : 1 })]));
   // The engine clips images to rectangles: cut the look's corners with the still part of the background.
   if (look.id === "holo") {
-    const c = 34, w = box.w, h = box.h;
-    if (!plain) parts.push(b.path(box, `M0 0 L${c} 0 L0 ${c} Z M${w} ${h} L${w - c} ${h} L${w} ${h - c} Z`, look.bg), b.path(box, `M${c} 0 L0 ${c} M${w - c} ${h} L${w} ${h - c}`, "transparent", { stroke: look.accent, strokeWidth: 2 }));
+    const c = plain ? 0 : 34, w = box.w, h = box.h;
+    if (!plain) parts.push(b.path(box, `M0 0 L${c} 0 L0 ${c} Z M${w} ${h} L${w - c} ${h} L${w} ${h - c} Z`, look.bg), ...(plain ? [] : [b.path(box, `M${c} 0 L0 ${c} M${w - c} ${h} L${w} ${h - c}`, "transparent", { stroke: look.accent, strokeWidth: 2 })]));
     if (!reduced) for (let at = 0; at < total; at += 3600) parts.push(b.box({ x: inner.x, y: inner.y, w: inner.w, h: 3 }, "#d8f8ff", 0, { timing: during(at, Math.min(total, at + 2600)),
       style: { shadow: { color: "rgba(111,227,255,0.8)", blur: 30, spread: 8 } }, animation: [anim("y", [[0, 0], [2600, inner.h - 3]], "linear")] }));
   }
@@ -118,10 +121,10 @@ function portraitCard(b: Builder, item: PublicCharacter, box: Box, total: number
   return b.group(box, parts, { animation: enter, ...(look.id === "manga" ? { rotate: -1.8 } : {}) } as Partial<VideoNode>);
 }
 
-function characterScene(input: PlanInput, block: PublicBlock, item: PublicCharacter, index: number, table: Placement[]) {
-  const { look, frame, reduced } = input, r = rhythm(input.tempo), total = characterMs(input.tempo, table.length);
+function itemScene(input: PlanInput, block: PublicBlock, item: PublicItem, index: number, table: Placement[]) {
+  const { look, frame, reduced } = input, r = rhythm(input.tempo), total = itemMs(input.tempo, table.length);
   const b = new Builder(input, `c${index}`);
-  const portrait: Box = frame === "wide" ? { x: 56, y: 124, w: 390, h: 520 } : { x: 170, y: 24, w: 380, h: 480 };
+  const portrait: Box = frame === "wide" ? { x: 56, y: 124, w: 390, h: 520 } : { x: 170, y: 24, w: 380, h: item.kind === "poster" ? 436 : 480 };
   const area: Box = frame === "wide" ? { x: 502, y: 124, w: 722, h: 520 } : { x: 20, y: 540, w: 680, h: 720 };
   b.nodes.push(portraitCard(b, item, portrait, total));
   const lanes = laneBoxes(block.categories.length, area), end = r.intro + r.step * Math.max(1, table.length);
@@ -158,9 +161,10 @@ function characterScene(input: PlanInput, block: PublicBlock, item: PublicCharac
   const note = verdict(item.id, table, block.categories);
   if (note) {
     const tone = note.category ? look.tones[note.category.tone] : look.accent, text = note.category ? look.onTone : look.onAccent;
-    const w = Math.min(portrait.w + 20, 96 + note.text.length * 21), sticker: Box = { x: portrait.x - 30, y: portrait.y + 26, w, h: 66 };
+    const w = Math.min(portrait.w + 20, 96 + note.text.length * 21), // A poster stays readable: the comment hangs under the card.
+      y = item.kind === "poster" ? portrait.y + portrait.h - 14 : portrait.y + 26, sticker: Box = { x: portrait.x - 30, y, w, h: 66 };
     const face = look.id === "holo" ? b.path(sticker, clip(w, 66, 16), tone) : b.box(sticker, tone, look.id === "sakura" ? 33 : 0, look.id === "manga" ? { stroke: look.line, strokeWidth: 5 } : {});
-    b.nodes.push(b.group(sticker, [face, b.text(note.text, { x: sticker.x + 16, y: sticker.y, w: w - 32, h: 66 }, 34, text)], { timing: during(end, total), layer: 8, rotate: look.id === "manga" ? -8 : -4,
+    b.nodes.push(b.group(sticker, [face, b.text(note.text, { x: sticker.x + 16, y: sticker.y, w: w - 32, h: 66 }, 34, text)], { timing: during(end, total), layer: 8, rotate: item.kind === "poster" ? -3 : look.id === "manga" ? -8 : -4,
       animation: reduced ? [] : [anim("scale", look.id === "sakura" ? [[0, .6], [420, 1]] : [[0, 2.4], [190, .94], [280, 1]], "easeIn"), anim("opacity", [[0, 0], [110, 1]])] } as Partial<VideoNode>));
   }
   const late = table.flatMap((p, seat) => p[item.id] ? [] : [input.names[seat] ?? `Игрок ${seat + 1}`]);
@@ -184,9 +188,9 @@ function compile(input: PlanInput, scenes: Scene[], cues: SoundCue[]): RevealPla
   return { plan, ready, durationMs: scenes.reduce((sum, s) => sum + s.total, 0), cues, problems: diagnostics.filter((d) => d.severity === "error").map((d) => d.code) };
 }
 
-/** Only the authorized view crosses this boundary: this round's characters and the opened table. */
-export function buildReveal(input: PlanInput, block: PublicBlock, items: PublicCharacter[], table: Placement[]): RevealPlan {
-  const scenes = items.map((item, i) => characterScene(input, block, item, i, table));
+/** Only the authorized view crosses this boundary: this round's cards and the opened table. */
+export function buildReveal(input: PlanInput, block: PublicBlock, items: PublicItem[], table: Placement[]): RevealPlan {
+  const scenes = items.map((item, i) => itemScene(input, block, item, i, table));
   const cues: SoundCue[] = [];
   let from = 0;
   for (const scene of scenes) {

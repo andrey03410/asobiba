@@ -182,10 +182,10 @@ export class ConfigService {
 
   /** A shared screen shows portraits large; the count is safe to tell, the names are not. */
   private async portraitWarnings(userId: string, rules: SortingRules): Promise<ConfigIssue[]> {
-    const ids = rules.blocks.flatMap((block) => block.characters.flatMap((c) => "asset" in c.image ? [c.image.asset] : []));
+    const ids = rules.blocks.flatMap((block) => block.items.flatMap((c) => "asset" in c.image ? [c.image.asset] : []));
     if (!ids.length) return [];
     const small = await this.db.asset.count({ where: { ownerId: userId, id: { in: [...new Set(ids)] }, OR: [{ width: { lt: 225 } }, { height: { lt: 300 } }] } });
-    return small ? [{ path: "rules.blocks", code: "small_portrait", severity: "warning", message: `Мелких портретов: ${small}. На телевизоре они будут в рамке на размытом фоне`, hint: "Лучше от 400×560" }] : [];
+    return small ? [{ path: "rules.blocks", code: "small_portrait", severity: "warning", message: `Мелких картинок: ${small}. На телевизоре они будут в рамке на размытом фоне`, hint: "Лучше от 400×560" }] : [];
   }
 
   private async slotMimeIssues(userId: string, config: ConfigDocument, refs: readonly { assetId: string }[]): Promise<ConfigIssue[]> {

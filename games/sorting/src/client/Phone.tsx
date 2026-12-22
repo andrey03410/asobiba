@@ -1,10 +1,10 @@
 import type { BoardProps } from "@asobiba/sdk";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import type { Placement } from "../finale";
+import type { Placement, PublicItem } from "../finale";
 import type { SortingAction, SortingView } from "../game";
 import type { SortingRules } from "../rules";
 import { LOOK } from "./looks";
-import { Backdrop, CategoryIcon, parseVisual, PortraitCard, Root, Thumb, toneOf, useNow, useReducedMotion } from "./parts";
+import { Backdrop, CategoryIcon, parseVisual, PortraitCard, Root, shortName, Thumb, toneOf, useNow, useReducedMotion } from "./parts";
 import { FinaleView, fitSize, ResultTable } from "./Results";
 import { RevealPlayer } from "./RevealPlayer";
 import { clock, seconds, useHostControl } from "./Screen";
@@ -15,6 +15,8 @@ export function placeLocally(placement: Placement, item: string, category: strin
   if (single && category) for (const other of Object.keys(next)) if (other !== item && next[other] === category) next[other] = null;
   return next;
 }
+const quoted = (item: PublicItem) => item.kind === "poster" ? `«${item.name}»` : shortName(item);
+
 export function Phone({ match, config, seat, assetUrl, onAction, onControl, controlRole, playerNames, clockOffset = 0, connected = true }: BoardProps) {
   const view = match.game as SortingView, visual = parseVisual(config.visual), look = LOOK[visual.look], { tempo } = config.rules as SortingRules;
   const names = view.players.map((p) => playerNames?.[p.seat] ?? `Игрок ${p.seat + 1}`), me = view.players.find((p) => p.seat === seat);
@@ -31,7 +33,7 @@ export function Phone({ match, config, seat, assetUrl, onAction, onControl, cont
   useEffect(() => setPicked(undefined), [view.round]);
   const mine = draft ?? view.mine ?? {};
   const free = view.items.find((item) => !mine[item.id])?.id ?? null;
-  // Nothing picked by hand: the next free character is ready for a category.
+  // Nothing picked by hand: the next free card is ready for a category.
   const current = picked === undefined || (picked !== null && !view.items.some((i) => i.id === picked)) ? free : picked;
   const complete = view.items.every((item) => mine[item.id]), canAct = connected && Boolean(onAction) && view.phase === "choose";
   const send = (action: SortingAction) => onAction?.(action);
@@ -44,7 +46,7 @@ export function Phone({ match, config, seat, assetUrl, onAction, onControl, cont
   };
   const stamp = `${view.round}:${view.phase}`;
   const onFail = useCallback(() => setFailed(stamp), [stamp]);
-  const hint = !connected ? "Связь прервана, переподключаемся…" : me?.ready ? "Ждём остальных, выбор можно менять" : current ? `${view.items.find((i) => i.id === current)!.name.split(" ")[0]}: выберите категорию` : "Все разложены, нажмите «Готово»";
+  const hint = !connected ? "Связь прервана, переподключаемся…" : me?.ready ? "Ждём остальных, выбор можно менять" : current ? `${quoted(view.items.find((i) => i.id === current)!)}: выберите категорию` : "Всё разложено, нажмите «Готово»";
   const host = isHost && view.phase !== "finished" && view.phase !== "countdown" && <div className="srt-host">
     {view.phase === "choose" ? <button type="button" className="srt-quiet" disabled={!connected || pending} onClick={close}>Закрыть выбор</button>
       : <button type="button" className={view.phase === "review" ? "srt-main" : "srt-quiet"} disabled={!connected || pending} onClick={next}>{view.phase === "reveal" ? "Сразу к таблице" : view.round === view.totalRounds ? "К итогам" : "Дальше"}</button>}
@@ -55,12 +57,12 @@ export function Phone({ match, config, seat, assetUrl, onAction, onControl, cont
   if (view.phase === "choose") body = <>
     {head(view.block.title)}
     <div className="srt-picks" data-count={view.items.length}>{view.items.map((item, i) => <button type="button" key={item.id} className={`srt-pick${current === item.id ? " is-current" : mine[item.id] ? " is-placed" : ""}`} aria-pressed={current === item.id} disabled={!canAct} onClick={() => setPicked(item.id)}>
-      <PortraitCard item={item} look={visual.look} assetUrl={assetUrl} index={i} alt={false} /><i className="srt-cap"><b>{item.name}</b><span>{item.title}</span></i></button>)}</div>
+      <PortraitCard item={item} look={visual.look} assetUrl={assetUrl} index={i} alt={false} /><i className="srt-cap"><b>{item.name}</b>{item.title && <span>{item.title}</span>}</i></button>)}</div>
     <p className="srt-say" role="status">{hint}</p>
     <div className="srt-slots" data-count={view.block.categories.length}>{view.block.categories.map((c) => {
       const inside = view.items.filter((item) => mine[item.id] === c.id);
       return <button type="button" key={c.id} className={`srt-slot${inside.length ? " is-full" : ""}`} style={{ ...toneOf(look, c), "--fit": `${fitSize(c.label, view.block.categories.length > 4 ? 58 : 150, visual.look)}px` } as CSSProperties} disabled={!canAct || !current} onClick={() => drop(c.id)} aria-label={`${c.label}${inside.length ? `: ${inside.map((i) => i.name).join(", ")}` : ""}`}>
-        <CategoryIcon category={c} size={30} assetUrl={assetUrl} /><strong>{c.label}</strong>{inside.length > 0 && <span className="srt-inside">{inside.length === 1 && <em>{inside[0]!.name.split(" ")[0]}</em>}{inside.map((item) => <Thumb key={item.id} item={item} look={visual.look} assetUrl={assetUrl} />)}</span>}</button>;
+        <CategoryIcon category={c} size={30} assetUrl={assetUrl} /><strong>{c.label}</strong>{inside.length > 0 && <span className="srt-inside">{inside.length === 1 && <em>{shortName(inside[0]!)}</em>}{inside.map((item) => <Thumb key={item.id} item={item} look={visual.look} assetUrl={assetUrl} />)}</span>}</button>;
     })}</div>
     <button type="button" className={me?.ready ? "srt-main srt-undo" : "srt-main"} disabled={!canAct || !complete} onClick={() => send({ type: "ready", round: view.round, ready: !me?.ready })}>{me?.ready ? "Изменить" : "Готово"}</button>
     {host}

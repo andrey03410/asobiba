@@ -111,7 +111,7 @@ const assets = [];
 for (let i = 0; i < 6; i++) assets.push((await agent.call("asset_create_svg", { svg: portrait(i * 60), name: `verify ${i}` })).json.asset);
 const names = Array.from({ length: 6 }, (_, i) => `Секретный персонаж №${i + 1}`);
 const config = { ...template, title: "Проверка раскладки", rules: { ...template.rules, players: 4, blocks: [{ ...template.rules.blocks[0], rounds: 2,
-  characters: names.map((name, i) => ({ id: `secret-${i + 1}`, name, title: `Тайное аниме ${i + 1}`, image: { asset: assets[i].id }, adult: true })) }] } };
+  items: names.map((name, i) => ({ id: `secret-${i + 1}`, name, title: `Тайное аниме ${i + 1}`, image: { asset: assets[i].id }, adult: true })) }] } };
 delete config.rules.blocks[0].poolSize;
 const clean = (value, label) => { const text = typeof value === "string" ? value : JSON.stringify(value); for (const word of ["Секретный персонаж", "Тайное аниме", "secret-", ...assets.map((a) => a.id)]) assert(!text.includes(word), `${label} leaks ${word}`); };
 const checked = (await agent.call("config_validate", { config })).json;
@@ -119,7 +119,7 @@ assert.equal(checked.ok, true, JSON.stringify(checked.issues)); assert.equal(che
 const saved = (await agent.call("config_save", { config })).json; clean(saved, "config_save");
 const configId = saved.config.id;
 clean((await agent.call("config_get", { configId })).json, "config_get");
-assert.equal((await agent.call("config_get", { configId, revealSecrets: true })).json.config.document.rules.blocks[0].characters.length, 6);
+assert.equal((await agent.call("config_get", { configId, revealSecrets: true })).json.config.document.rules.blocks[0].items.length, 6);
 const simulated = (await agent.call("config_simulate", { configId })).json; clean(simulated, "config_simulate");
 for (const moment of ["start", "end"]) {
   const preview = await agent.call("config_preview", { configId, moment });

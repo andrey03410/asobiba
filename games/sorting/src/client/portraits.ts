@@ -1,4 +1,4 @@
-import { DEMO_PORTRAITS, type DemoPortrait, type LookId } from "../rules";
+import { DEMO_PORTRAITS, DEMO_POSTERS, type DemoPortrait, type DemoPoster, type LookId } from "../rules";
 
 interface Person { bg: string; bg2: string; hair: string; hair2: string; cloth: string; acc: string }
 interface Palette { line: string; lw: number; skin: string; shade: string; eye: string; white: string; a: Person; r: Person; y: Person }
@@ -67,10 +67,24 @@ export function demoPortraitSvg(id: DemoPortrait, look: LookId): string {
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="600" height="800"><rect width="300" height="400" fill="${c.bg}"/>${dots}${back}${neck}${body}${face}${nose}${mouth}${eyes}${front}</svg>`;
 }
+const POSTERS: Record<DemoPoster, { name: string[]; bg: string; mid: string; light: string; art: string }> = {
+  tide: { name: ["ГОРОД НАД", "ПРИЛИВОМ"], bg: "#123a5c", mid: "#2f7fa6", light: "#f3e6c4", art: '<circle cx="205" cy="150" r="52" fill="#f3e6c4"/><path d="M40 330V210h40v-60h36v60h28v-96h44v96h30v-40h42v160z" fill="#0b2540"/>' },
+  beacon: { name: ["ПОСЛЕДНИЙ", "МАЯК"], bg: "#2b1b45", mid: "#6b3f7d", light: "#ffd98a", art: '<path d="M150 120L10 70v90zM150 120L290 60v80z" fill="#ffd98a" opacity=".6"/><path d="M128 330l10-190h24l10 190z" fill="#fff4e0"/><path d="M132 140h36v-26h-36z" fill="#c9432f"/>' },
+  midnight: { name: ["КЛИНОК", "ПОЛУНОЧИ"], bg: "#14141c", mid: "#8d1f2d", light: "#f1f1f4", art: '<circle cx="150" cy="190" r="92" fill="#8d1f2d"/><path d="M236 84L96 300l-14-8L222 76z" fill="#f1f1f4"/><path d="M92 262l34 22-8 12-34-22z" fill="#d9a441"/>' },
+  orbit: { name: ["ПИСЬМА", "С ОРБИТЫ"], bg: "#0f2f3f", mid: "#e07a4b", light: "#fdf3df", art: '<circle cx="150" cy="200" r="66" fill="#e07a4b"/><ellipse cx="150" cy="200" rx="122" ry="30" fill="none" stroke="#fdf3df" stroke-width="7" transform="rotate(-18 150 200)"/><path d="M212 112h48v32h-48zl24 18 24-18" fill="#fdf3df" stroke="#0f2f3f" stroke-width="4"/>' },
+  teahouse: { name: ["ЧАЙНАЯ", "У МОСТА"], bg: "#33513a", mid: "#a9c18a", light: "#fbf4e2", art: '<path d="M20 310q130-120 260 0v20q-130-110-260 0z" fill="#7b2d26"/><path d="M84 190h132l24-34H60zM100 190v64h100v-64z" fill="#fbf4e2"/><path d="M130 130q-12-18 0-34M160 130q-12-18 0-34" fill="none" stroke="#a9c18a" stroke-width="7"/>' },
+  clockbirds: { name: ["САД", "МЕХАНИЧЕСКИХ", "ПТИЦ"], bg: "#7a4b22", mid: "#d99b45", light: "#fff3d6", art: '<circle cx="120" cy="220" r="56" fill="none" stroke="#fff3d6" stroke-width="16" stroke-dasharray="18 11"/><path d="M160 190q40-70 100-60-20 20-30 50-20 40-70 40zM250 132l28 4-22 14z" fill="#d99b45"/>' },
+};
+/** A 2:3 cover with a thin frame and lettering at both edges: any crop would be seen at once. */
+function demoPosterSvg(id: DemoPoster): string {
+  const p = POSTERS[id], text = 'font-family="Manrope, Douga Manrope, Arial, sans-serif" font-weight="700" text-anchor="middle"';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450" width="600" height="900"><rect width="300" height="450" fill="${p.bg}"/><rect y="330" width="300" height="120" fill="${p.mid}"/>${p.art}<rect x="5" y="5" width="290" height="440" fill="none" stroke="${p.light}" stroke-width="3"/><text x="150" y="32" ${text} font-size="13" letter-spacing="4" fill="${p.light}">СТУДИЯ АСОБИ</text>${p.name.map((line, i) => `<text x="150" y="${(p.name.length === 3 ? 362 : 376) + i * 32}" ${text} font-size="${line.length > 10 ? 27 : 32}" fill="${p.light}" stroke="${p.bg}" stroke-width="6" paint-order="stroke">${line}</text>`).join("")}</svg>`;
+}
+const isPoster = (id: DemoPortrait | DemoPoster): id is DemoPoster => (DEMO_POSTERS as readonly string[]).includes(id);
 const cache = new Map<string, string>();
-export function demoPortraitUri(id: DemoPortrait, look: LookId): string {
+export function demoPortraitUri(id: DemoPortrait | DemoPoster, look: LookId): string {
   const key = `${id}:${look}`;
   let uri = cache.get(key);
-  if (!uri) cache.set(key, uri = `data:image/svg+xml,${encodeURIComponent(demoPortraitSvg(id, look))}`);
+  if (!uri) cache.set(key, uri = `data:image/svg+xml,${encodeURIComponent(isPoster(id) ? demoPosterSvg(id) : demoPortraitSvg(id, look))}`);
   return uri;
 }
