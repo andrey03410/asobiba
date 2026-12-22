@@ -2,7 +2,7 @@
 id: 16
 title: Раскладка — игра с экраном на телевизоре
 track: product
-stage: tech
+stage: build
 branch: feat/16-sorting-game
 pr:
 started: 2026-12-22
@@ -20,8 +20,8 @@ merged:
 
 - [x] Бриф — [brief.md](brief.md)
 - [x] Продукт — [product.md](product.md)
-- [ ] Техника — [tech.md](tech.md)
-- [ ] План — [plan.md](plan.md)
+- [x] Техника — [tech.md](tech.md)
+- [x] План — [plan.md](plan.md)
 - [ ] Реализация и QG — [verify.md](verify.md)
 - [ ] Проверка владельцем
 - [ ] Влито
