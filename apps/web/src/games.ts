@@ -10,6 +10,8 @@ import { yomifuda } from "@asobiba/game-yomifuda";
 import { yomifudaClient } from "@asobiba/game-yomifuda/client";
 import { quizor } from "@asobiba/game-quizor";
 import { quizorClient } from "@asobiba/game-quizor/client";
+import { sorting } from "@asobiba/game-sorting";
+import { sortingClient } from "@asobiba/game-sorting/client";
 import { ticTacToe } from "@asobiba/game-tic-tac-toe";
 import { ticTacToeClient } from "@asobiba/game-tic-tac-toe/client";
 import { type AnyGame, type BoardProps, createCatalog, type GameClient, type SeatIconProps } from "@asobiba/sdk";
@@ -17,7 +19,7 @@ import type { ComponentType } from "react";
 
 export type WebGameClient = GameClient<ComponentType<BoardProps>, ComponentType<SeatIconProps>>;
 
-const definitions: AnyGame[] = [ticTacToe, jinchi, russkoePole, quizor, yomifuda];
+const definitions: AnyGame[] = [ticTacToe, jinchi, russkoePole, quizor, yomifuda, sorting];
 
 export const gameClients: Record<string, WebGameClient> = {
   [ticTacToeClient.gameId]: ticTacToeClient,
@@ -25,6 +27,7 @@ export const gameClients: Record<string, WebGameClient> = {
   [russkoePoleClient.gameId]: russkoePoleClient,
   [quizorClient.gameId]: quizorClient,
   [yomifudaClient.gameId]: yomifudaClient,
+  [sortingClient.gameId]: sortingClient,
 };
 
 /** Catalog for local validation in the browser; the server validates again. */

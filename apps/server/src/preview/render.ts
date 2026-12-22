@@ -1,11 +1,12 @@
 import { collectAssetRefs, type ConfigDocument, type MatchView, type PreviewTarget } from "@asobiba/sdk";
 import { Resvg } from "@resvg/resvg-js";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { renderTrustedSvg } from "../assets/images";
 import type { AssetService } from "../assets/service";
 import { gameClient } from "../games/catalog";
-import { quizorMediaRefs } from "../games/media-refs";
+import { hasViewMedia, quizorMediaRefs } from "../games/media-refs";
 import { badRequest } from "../http-errors";
 
 export interface PreviewResult {
@@ -16,6 +17,11 @@ export interface PreviewResult {
 }
 
 const PREVIEW_WIDTH = 768;
+/** Two screens side by side need more pixels to stay readable. */
+const WIDE_PREVIEW_WIDTH = 1280;
+/** Preview text must not depend on the fonts installed on the server. */
+const sortingFonts = () => ["rubik-700", "oswald-700", "cormorant-garamond-700", "manrope-500", "manrope-700"]
+  .map((name) => fileURLToPath(new URL(`../../../../games/sorting/fonts/${name}.ttf`, import.meta.url)));
 
 /**
  * Renders the game's own board component statically and rasterizes it, so the
@@ -37,8 +43,8 @@ export async function renderPreview(assets: AssetService, config: ConfigDocument
   const svg = renderToStaticMarkup(
     createElement(client.Board, { match, config, seat: null, assetUrl: (id: string) => uris.get(id) ?? "", staticRender: true }),
   );
-  const png = (config.game === "quizor" || config.game === "yomifuda")
-    ? new Resvg(svg, { fitTo: { mode: "width", value: PREVIEW_WIDTH }, font: { loadSystemFonts: true, defaultFontFamily: "Arial" } }).render().asPng()
+  const png = hasViewMedia(config.game)
+    ? new Resvg(svg, { fitTo: { mode: "width", value: config.game === "sorting" ? WIDE_PREVIEW_WIDTH : PREVIEW_WIDTH }, font: { loadSystemFonts: true, defaultFontFamily: "Arial", ...(config.game === "sorting" ? { fontFiles: sortingFonts() } : {}) } }).render().asPng()
     : renderTrustedSvg(svg, PREVIEW_WIDTH);
   const height = png.readUInt32BE(20);
   return { png, width: png.readUInt32BE(16), height, match };

@@ -1,10 +1,12 @@
 import { grantForUser } from "../kaname";
+import type { SortingRules } from "@asobiba/game-sorting";
 import type { ConfigDto, ConfigListItem, ConfigValidationStatus } from "@asobiba/api";
 import { collectAssetRefs, describeConfig, type ConfigDocument, type ConfigIssue, type ConfigSummary, type GameCatalog, validateConfig, type VideoPlay, type VideoSnapshotSummary } from "@asobiba/sdk";
 import { z } from "zod";
 import type { GameConfig, Prisma } from "../generated/prisma/client";
 import type { AssetService } from "../assets/service";
 import { MAX_CONFIG_MEDIA_BYTES } from "../assets/media";
+import { hasViewMedia } from "../games/media-refs";
 import type { VideoService } from "../video/service";
 import { sceneTiming } from "../video/timing";
 import type { Db } from "../db";
@@ -83,11 +85,12 @@ export class ConfigService {
     private readonly video?: VideoService,
   ) {}
 
-  /** Public validation never discloses a Yomifuda deck, even to its author. */
+  /** Public validation never discloses secret rules (a deck, a character pool), even to their author. */
   async validate(userId: string, input: unknown): Promise<UserValidation> {
     const res = await this.validateOriginal(userId, input);
-    if (!res.ok || res.config.game !== "yomifuda") return res;
-    const rules = this.catalog.get(res.config.game)?.presentRules?.(res.config.rules) ?? null;
+    const game = res.ok ? this.catalog.get(res.config.game) : undefined;
+    if (!res.ok || !game?.secretRules) return res;
+    const rules = game.presentRules?.(res.config.rules) ?? null;
     return { ...res, config: { ...res.config, rules }, secretsHidden: true };
   }
 
@@ -115,8 +118,9 @@ export class ConfigService {
     const normalizedSize = documentSizeIssues(res.config);
     if (normalizedSize.length > 0) return { ok: false, config: null, issues: normalizedSize };
     const refs = collectAssetRefs(res.config);
+    if (res.config.game === "sorting") res.issues.push(...await this.portraitWarnings(userId, res.config.rules as SortingRules));
     const ownership = await this.assets.ownershipIssues(userId, refs);
-    const mime = (res.config.game === "quizor" || res.config.game === "yomifuda") ? await this.slotMimeIssues(userId, res.config, refs) : [];
+    const mime = hasViewMedia(res.config.game) ? await this.slotMimeIssues(userId, res.config, refs) : [];
     if (ownership.length > 0 || mime.length > 0) return { ok: false, config: null, issues: [...res.issues, ...ownership, ...mime] };
     if (res.config.game === "quizor") {
       const duration = await this.normalizeMediaDurations(userId, res.config.rules);
@@ -174,6 +178,14 @@ export class ConfigService {
     };
     await walk(rules, "rules");
     return issues;
+  }
+
+  /** A shared screen shows portraits large; the count is safe to tell, the names are not. */
+  private async portraitWarnings(userId: string, rules: SortingRules): Promise<ConfigIssue[]> {
+    const ids = rules.blocks.flatMap((block) => block.characters.flatMap((c) => "asset" in c.image ? [c.image.asset] : []));
+    if (!ids.length) return [];
+    const small = await this.db.asset.count({ where: { ownerId: userId, id: { in: [...new Set(ids)] }, OR: [{ width: { lt: 225 } }, { height: { lt: 300 } }] } });
+    return small ? [{ path: "rules.blocks", code: "small_portrait", severity: "warning", message: `Мелких портретов: ${small}. На телевизоре они будут в рамке на размытом фоне`, hint: "Лучше от 400×560" }] : [];
   }
 
   private async slotMimeIssues(userId: string, config: ConfigDocument, refs: readonly { assetId: string }[]): Promise<ConfigIssue[]> {

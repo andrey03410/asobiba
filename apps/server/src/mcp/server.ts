@@ -78,7 +78,7 @@ export function createMcpServer(user: UserDto, s: Services): McpServer {
     "config_validate",
     {
       title: "Проверить конфиг",
-      description: "Проверяет конфиг и медиа; summary или issues с path, message, hint. Ёмифуда возвращает сводку с cards:[] и secretsHidden:true. Сохраняйте подготовленный исходный config, для запуска используйте configId. Другие игры возвращают нормализованный config при проверке переданного документа.",
+      description: "Проверяет конфиг и медиа; summary или issues с path, message, hint. Ёмифуда и Раскладка возвращают сводку без карт и персонажей и secretsHidden:true. Сохраняйте подготовленный исходный config, для запуска используйте configId. Другие игры возвращают нормализованный config при проверке переданного документа.",
       inputSchema: referenceFields,
       annotations: { readOnlyHint: true },
     },

@@ -13,7 +13,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { Services } from "../app";
 import { REPO_ROOT } from "../env";
-import { quizorMediaRefs, yomifudaMediaRefs } from "../games/media-refs";
+import { viewMediaRefs } from "../games/media-refs";
 import { badRequest, forbidden, HttpError, notFound } from "../http-errors";
 import { run } from "./result";
 import { sceneMedia } from "./scene-media";
@@ -255,12 +255,7 @@ export function registerPlayerMedia(
           }
           if (!assetId) throw badRequest("media_source", "Укажите assetId");
           // Authorize the same instant whose effects and clip bounds we render.
-          const visible =
-            context.gameId === "quizor"
-              ? quizorMediaRefs(context.view)
-              : context.gameId === "yomifuda"
-                ? yomifudaMediaRefs(context.view)
-                : null;
+          const visible = viewMediaRefs(context.gameId, context.view);
           const allowed = visible
             ? visible.some((ref) => ref.assetId === assetId)
             : await s.lobbies.canReadBotAsset(lobbyId, key, assetId, controllerId);

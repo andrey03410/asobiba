@@ -9,7 +9,7 @@ import { Prisma } from "../generated/prisma/client";
 import type { ConfigService } from "../configs/service";
 import type { Db } from "../db";
 import type { Env } from "../env";
-import { quizorMediaRefs, yomifudaMediaRefs } from "../games/media-refs";
+import { hasViewMedia, viewMediaRefs } from "../games/media-refs";
 import { badRequest, conflict, forbidden, notFound } from "../http-errors";
 import { newId, randomSeed, randomString, sha256 } from "../ids";
 import { BOT_INSTRUCTIONS, BOT_LEASE_MS, BotConnection, botKey, botOptions, insertBot, makePlayerHandles, parseBotLink, playerSnapshot, seatProjection } from "./bot-seat";
@@ -246,12 +246,12 @@ export class LobbyService {
       const config = row.config as unknown as ConfigDocument;
       const safeConfig = this.shownConfig(config);
       if (collectAssetRefs(safeConfig).some(ref => ref.assetId === assetId)) return true;
-      if (config.game !== "quizor" && config.game !== "yomifuda") continue;
+      if (!hasViewMedia(config.game)) continue;
       const room = await this.room(row.id);
       // Presenter secrets are deliberately excluded: a known future file stays closed.
       const view = room.match?.view(this.viewerSeat(room, userId));
-      const refs = view ? (config.game === "yomifuda" ? yomifudaMediaRefs(view.game) : quizorMediaRefs(view.game)) : [];
-      if (refs.some(ref => ref.assetId === assetId)) return true;
+      const refs = view ? viewMediaRefs(config.game, view.game) : null;
+      if (refs?.some(ref => ref.assetId === assetId)) return true;
     }
     return false;
   }
@@ -474,12 +474,11 @@ export class LobbyService {
     await this.botMember(lobbyId, key, controllerId);
     const row = await this.loadRow(lobbyId);
     const config = row.config as unknown as ConfigDocument;
-    if (config.game !== "quizor" && config.game !== "yomifuda") {
+    if (!hasViewMedia(config.game)) {
       return collectAssetRefs({ visual: config.visual }).some(ref => ref.assetId === assetId);
     }
     const { view } = await this.botMediaView(lobbyId, key, controllerId);
-    const refs = config.game === "quizor" ? quizorMediaRefs(view) : yomifudaMediaRefs(view);
-    return refs.some(ref => ref.assetId === assetId);
+    return viewMediaRefs(config.game, view)?.some(ref => ref.assetId === assetId) ?? false;
   }
 
   botMediaView(lobbyId: string, key: string, controllerId?: string): Promise<{
@@ -939,6 +938,11 @@ export class LobbyService {
       const match = Match.start({ game, config, seats: seatUsers.length, seed, startedAt: now, makePlayerHandle: makePlayerHandles(playerHandleSecret) });
       if (aiPresenter && match.currentPhase === "playing") {
         const result = match.dispatchControl("system", { type: "presenter-presence", online: true, requireAssignment: true }, now);
+        if (!result.ok) throw conflict(result.error.code, result.error.message);
+      }
+      if (game.needsHostSeat && match.currentPhase === "playing") {
+        const hostSeat = seatUsers.indexOf(row.hostId);
+        const result = match.dispatchControl("system", { type: "host-seat", seat: hostSeat < 0 ? null : hostSeat }, now);
         if (!result.ok) throw conflict(result.error.code, result.error.message);
       }
       const matchId = newId("mat");
