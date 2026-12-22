@@ -2,7 +2,7 @@
 id: 16
 title: Раскладка — игра с экраном на телевизоре
 track: product
-stage: product
+stage: tech
 branch: feat/16-sorting-game
 pr:
 started: 2026-12-22
@@ -14,10 +14,12 @@ merged:
 Новая игра: каждый с телефона раскладывает персонажей по категориям (Kiss/Marry/Kill,
 тир-лист, Smash/Pass или свои), телевизор красиво раскрывает, кто кого куда положил.
 
+**Автономный режим** до деплоя включительно, слова владельца — в [brief.md](brief.md).
+
 ## Стадии
 
 - [x] Бриф — [brief.md](brief.md)
-- [ ] Продукт — [product.md](product.md)
+- [x] Продукт — [product.md](product.md)
 - [ ] Техника — [tech.md](tech.md)
 - [ ] План — [plan.md](plan.md)
 - [ ] Реализация и QG — [verify.md](verify.md)
