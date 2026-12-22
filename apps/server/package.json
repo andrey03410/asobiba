@@ -7,6 +7,7 @@
     "@asobiba/api": "*",
     "@asobiba/game-jinchi": "*",
     "@asobiba/game-quizor": "*",
+    "@asobiba/game-sorting": "*",
     "@asobiba/game-russkoe-pole": "*",
     "@asobiba/game-tic-tac-toe": "*",
     "@asobiba/game-yomifuda": "*",
