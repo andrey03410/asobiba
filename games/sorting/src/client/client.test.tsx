@@ -10,7 +10,7 @@ import { DOUGA_ROOT_COLOR } from "./css";
 import { chipGrid, laneBoxes, verdict } from "./layout";
 import { ICON, LOOK } from "./looks";
 import { needsFrame } from "./parts";
-import { placeLocally } from "./Phone";
+import { overlay, placeLocally, unconfirmed } from "./Phone";
 import { buildFinalePlan, buildReveal, type PlanInput } from "./reveal-plan";
 
 const measureText: MeasureText = (text, style) => ({ width: [...text].length * style.fontSize * .55, fonts: [`${style.font}-${style.weight}-normal`], missing: [] });
@@ -107,6 +107,27 @@ describe("boards", () => {
     for (const html of [tv, phone]) { expect(html.match(/srt-portrait is-poster/g)).toHaveLength(3); expect(html.match(/srt-whole/g)).toHaveLength(3); }
     expect(phone).toContain(`«${items[0]!.name}»: выберите категорию`);
     const svg = render({ config: shows, match: sortingClient.previewMatch(shows, "end", 3), staticRender: true }); expect(svg).toContain("Название 1 из 3"); expect(svg).not.toContain("Персонаж");
+  });
+  it("keeps fast taps while earlier answers arrive", () => {
+    const tap = (item: string, category: string) => ({ item, category, single: true });
+    const list = [tap("a", "x"), tap("b", "y")]; expect(overlay({ a: null, b: null, c: null }, list)).toEqual({ a: "x", b: "y", c: null });
+    expect(unconfirmed({ a: "x", b: null, c: null }, list)).toEqual([list[1]]); expect(unconfirmed({ a: null, b: null, c: null }, list)).toEqual(list);
+    // Two answers at once: the second tap took the place of the first.
+    expect(unconfirmed({ a: null, b: "x", c: null }, [tap("a", "x"), tap("b", "x")])).toEqual([]);
+  });
+  it("sends players to the shared screen for the finale only when there is one", () => {
+    const finish = (hostSeat: number | null) => {
+      const match = Match.start({ game: sorting, config, seats: 2, seed: 2, startedAt: 0 }); let at = 0;
+      match.dispatchControl("system", { type: "host-seat", seat: hostSeat }, 0);
+      for (let v = match.view(null).game as SortingView; v.phase !== "finished"; v = match.view(null).game as SortingView) {
+        at += 60_000; match.advance(at);
+        const res = match.dispatchControl("host", v.phase === "choose" ? { type: "close", round: v.round } : { type: "next", round: v.round, phase: "review" }, at);
+        expect(res.ok).toBe(true); match.advance(at += 60_000);
+      }
+      const { finishedAt } = match.view(0).game as SortingView;
+      return render({ match: match.view(0), seat: 0, clockOffset: finishedAt! + 500 - Date.now() });
+    };
+    expect(finish(null)).toContain("Любимцы — на экране"); expect(finish(0)).not.toContain("на экране"); expect(finish(0)).toContain("srt-plan-tall");
   });
   it("mirrors the server rule for a one-seat category", () => {
     expect(placeLocally({ a: "kiss", b: null }, "b", "kiss", true)).toEqual({ a: null, b: "kiss" }); expect(placeLocally({ a: "kiss", b: null }, "b", "kiss", false)).toEqual({ a: "kiss", b: "kiss" });

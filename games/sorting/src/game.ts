@@ -45,6 +45,8 @@ export interface SortingView {
   table: Placement[] | null;
   /** The reveal is running on the shared screen, this viewer waits for the table. */
   watchScreen: boolean;
+  /** The host watches from outside the seats: there is one screen for everybody. */
+  sharedScreen: boolean;
   startedAt: number;
   choiceEndsAt: number | null;
   countdownEndsAt: number | null;
@@ -102,11 +104,11 @@ function openRound(s: SortingState, round: number, now: number): SortingState {
 function lock(s: SortingState, now: number): SortingState {
   return { ...s, phase: "countdown", countdownEndsAt: now + COUNTDOWN_MS };
 }
-/** Everybody present is ready. An empty table keeps waiting. */
+/** Everybody present is ready. Without a single ready player online the round waits: the network may be down for all. */
 function settle(s: SortingState, now: number): SortingState {
   if (s.phase !== "choose") return s;
   const present = s.ready.flatMap((ready, seat) => s.absent[seat] ? [] : [ready]);
-  return present.length > 0 && present.every(Boolean) ? lock(s, now) : s;
+  return present.every(Boolean) && s.ready.some((ready, seat) => ready && s.online[seat]) ? lock(s, now) : s;
 }
 function put(p: Placement, item: string, category: string | null, categories: Category[]): Placement {
   const next = { ...p, [item]: category };
@@ -202,7 +204,7 @@ function view(s: SortingState, seat: number | null): SortingView {
     players: s.ready.map((ready, i) => ({ seat: i, ready, online: s.online[i]! })),
     mine: own === null ? null : { ...s.placements[own]! },
     table: open ? s.placements.map((x) => ({ ...x })) : null,
-    watchScreen: s.phase === "reveal" && !open,
+    watchScreen: s.phase === "reveal" && !open, sharedScreen: screen,
     startedAt: s.startedAt, choiceEndsAt: s.phase === "choose" && s.rules.choiceSeconds > 0 ? s.startedAt + s.rules.choiceSeconds * 1000 : null,
     countdownEndsAt: s.phase === "countdown" ? s.countdownEndsAt : null,
     revealStartedAt: s.revealStartedAt, revealEndsAt: s.revealEndsAt, reviewStartedAt: s.reviewStartedAt, finishedAt: s.finishedAt,

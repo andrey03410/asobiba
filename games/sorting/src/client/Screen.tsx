@@ -2,7 +2,7 @@ import type { BoardProps } from "@asobiba/sdk";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { SortingView } from "../game";
 import type { SortingRules } from "../rules";
-import { itemMs } from "../timing";
+import { itemMs, NEXT_GUARD_MS } from "../timing";
 import { LOOK } from "./looks";
 import { Backdrop, CategoryIcon, itemNoun, parseVisual, PortraitCard, Root, toneOf, useNow, useReducedMotion } from "./parts";
 import { FinaleView, ResultTable } from "./Results";
@@ -10,7 +10,7 @@ import { FrameBox, preloadEngine, RevealPlayer } from "./RevealPlayer";
 
 const MUTE_KEY = "asobiba:sorting-muted";
 /** One host command per screen: a double press sends nothing twice. */
-export function useHostControl(view: SortingView, connected: boolean, onControl: BoardProps["onControl"], isHost: boolean) {
+export function useHostControl(view: SortingView, connected: boolean, onControl: BoardProps["onControl"], isHost: boolean, clockOffset: number) {
   const stamp = `${view.round}:${view.phase}`, sent = useRef("");
   const [pending, setPending] = useState(false);
   useEffect(() => { sent.current = ""; setPending(false); }, [stamp, connected]);
@@ -20,10 +20,16 @@ export function useHostControl(view: SortingView, connected: boolean, onControl:
     // The server may refuse a press that came too early: allow another one.
     window.setTimeout(() => { if (sent.current === stamp) { sent.current = ""; setPending(false); } }, 900);
   }, [stamp, connected, onControl, isHost]);
-  const next = useCallback(() => { if (view.phase === "reveal" || view.phase === "review") send({ type: "next", round: view.round, phase: view.phase }); }, [send, view.phase, view.round]);
+  const next = useCallback(() => {
+    // The second half of a double press: the table has only just appeared.
+    if (view.phase === "review" && Date.now() + clockOffset < (view.reviewStartedAt ?? 0) + NEXT_GUARD_MS + 100) return;
+    if (view.phase === "reveal" || view.phase === "review") send({ type: "next", round: view.round, phase: view.phase });
+  }, [send, view.phase, view.round, view.reviewStartedAt, clockOffset]);
   const close = useCallback(() => { if (view.phase === "choose") send({ type: "close", round: view.round }); }, [send, view.phase, view.round]);
   return { next, close, pending };
 }
+/** One phase of one match: a rematch on the same board starts clean. */
+export const stampOf = (view: SortingView) => `${view.startedAt}:${view.round}:${view.phase}`;
 export const seconds = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
 export const clock = (left: number) => `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 
@@ -36,7 +42,7 @@ export function Screen({ match, config, assetUrl, onControl, controlRole, player
   const [finaleMs, setFinaleMs] = useState<number | null>(null);
   const ticking = view.phase === "countdown" || view.phase === "reveal" || view.choiceEndsAt !== null || view.phase === "finished";
   const now = useNow(clockOffset, ticking);
-  const { next, close, pending } = useHostControl(view, connected, onControl, isHost);
+  const { next, close, pending } = useHostControl(view, connected, onControl, isHost, clockOffset);
   useEffect(preloadEngine, []);
   useEffect(() => {
     if (!isHost) return;
@@ -49,7 +55,17 @@ export function Screen({ match, config, assetUrl, onControl, controlRole, player
     document.addEventListener("keydown", press);
     return () => document.removeEventListener("keydown", press);
   }, [isHost, next]);
-  const stamp = `${view.round}:${view.phase}`;
+  // A clicked button keeps the focus, and Space would press it again instead of turning the table.
+  useEffect(() => {
+    if (!isHost) return;
+    const release = (event: MouseEvent) => {
+      const button = event.detail > 0 ? (event.target as Element | null)?.closest<HTMLElement>("button") : null;
+      if (button && button === document.activeElement && !button.closest("dialog, [role=dialog], .stage-drawer")) button.blur();
+    };
+    document.addEventListener("click", release);
+    return () => document.removeEventListener("click", release);
+  }, [isHost]);
+  const stamp = stampOf(view), paused = Boolean(match.pause);
   const onFail = useCallback(() => setFailed(stamp), [stamp]);
   const broken = failed === stamp;
   const toggleSound = () => { const value = !muted; setMuted(value); try { window.localStorage.setItem(MUTE_KEY, value ? "1" : "0"); } catch { /* A private window forgets it. */ } };
@@ -64,9 +80,9 @@ export function Screen({ match, config, assetUrl, onControl, controlRole, player
 
   return <Root look={visual.look} className="srt-screen" label="Общий экран игры">
     <Backdrop look={visual.look} visual={visual} burst={view.phase === "reveal" || view.phase === "countdown"} assetUrl={assetUrl} />
-    {revealing && view.revealStartedAt !== null && <div className="srt-plan" aria-hidden="true"><RevealPlayer key={stamp} visual={visual} tempo={tempo} frame="wide" reduced={reduced} names={names} assetUrl={assetUrl} startedAt={view.revealStartedAt} clockOffset={clockOffset} muted={muted}
+    {revealing && view.revealStartedAt !== null && <div className="srt-plan" aria-hidden="true"><RevealPlayer key={stamp} visual={visual} tempo={tempo} frame="wide" reduced={reduced} names={names} assetUrl={assetUrl} startedAt={view.revealStartedAt} clockOffset={clockOffset} muted={muted} paused={paused}
       content={{ kind: "reveal", block: view.block, items: view.items, table: view.table! }} onFail={onFail} /></div>}
-    {opening && <div className="srt-plan" aria-hidden="true"><RevealPlayer key={stamp} visual={visual} tempo={tempo} frame="wide" reduced={reduced} names={names} assetUrl={assetUrl} startedAt={view.finishedAt!} clockOffset={clockOffset} muted={muted}
+    {opening && <div className="srt-plan" aria-hidden="true"><RevealPlayer key={stamp} visual={visual} tempo={tempo} frame="wide" reduced={reduced} names={names} assetUrl={assetUrl} startedAt={view.finishedAt!} clockOffset={clockOffset} muted={muted} paused={paused}
       content={{ kind: "finale", blocks: view.finale!.blocks }} onDuration={setFinaleMs} onFail={onFail} /></div>}
     <FrameBox width={1280} height={720}>
       <div className={`srt-tv srt-phase-${view.phase}`} key={view.phase === "choose" || view.phase === "countdown" ? `${view.round}:choose` : stamp}>

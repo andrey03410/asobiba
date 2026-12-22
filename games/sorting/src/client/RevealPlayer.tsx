@@ -38,13 +38,13 @@ class Boundary extends Component<{ children: ReactNode; onFail: () => void }, { 
 
 interface Props {
   visual: SortingVisual; tempo: SortingRules["tempo"]; frame: Frame; reduced: boolean; names: string[]; assetUrl: (id: string) => string;
-  startedAt: number; clockOffset: number; muted: boolean;
+  startedAt: number; clockOffset: number; muted: boolean; paused: boolean;
   content: { kind: "reveal"; block: PublicBlock; items: PublicItem[]; table: Placement[] } | { kind: "finale"; blocks: FinaleBlock[] };
   onDuration?: (ms: number) => void;
   onFail: () => void;
 }
 /** Plays a plan in step with the server clock: a late viewer joins at the right moment. */
-export function RevealPlayer({ visual, tempo, frame, reduced, names, assetUrl, startedAt, clockOffset, muted, content, onDuration, onFail }: Props) {
+export function RevealPlayer({ visual, tempo, frame, reduced, names, assetUrl, startedAt, clockOffset, muted, paused, content, onDuration, onFail }: Props) {
   const look = LOOK[visual.look];
   const shown = content.kind === "reveal" ? content.items : content.blocks.flatMap((b) => b.leaders.flatMap((l) => l.items.slice(0, 1)));
   const art = useArt(shown, visual.look, assetUrl);
@@ -64,14 +64,16 @@ export function RevealPlayer({ visual, tempo, frame, reduced, names, assetUrl, s
     // The key covers every input that changes the picture.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, art]);
-  const now = useCallback(() => Date.now() + clockOffset, [clockOffset]);
+  // The match clock stands still during a pause; the offset catches up when it ends.
+  const frozen = useMemo(() => paused ? Date.now() + clockOffset : null, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = useCallback(() => frozen ?? Date.now() + clockOffset, [clockOffset, frozen]);
   useEffect(() => {
-    if (!built || muted || !visual.sound) return;
+    if (!built || muted || paused || !visual.sound) return;
     return playCues(look, built.cues, Date.now() + clockOffset - startedAt);
-  }, [built, muted, visual.sound, look, startedAt, clockOffset]);
+  }, [built, muted, paused, visual.sound, look, startedAt, clockOffset]);
   const style = useMemo(() => ({ position: "absolute", inset: 0 }) as const, []);
   if (!built) return null;
-  return <Boundary onFail={onFail}><Suspense fallback={null}><Player plan={built.plan} startedAt={startedAt} now={now} muted style={style} onEvent={(event) => { if (event.type === "error") onFail(); }} /></Suspense></Boundary>;
+  return <Boundary onFail={onFail}><Suspense fallback={null}><Player plan={built.plan} startedAt={startedAt} now={now} paused={paused} muted style={style} onEvent={(event) => { if (event.type === "error") onFail(); }} /></Suspense></Boundary>;
 }
 
 /** Fixed-size stage of the plan, scaled as one picture. */

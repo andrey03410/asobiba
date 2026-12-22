@@ -183,7 +183,10 @@ export function useLobbySocket(
     connect();
     window.addEventListener("online", reconnectNow);
     const onVisible = () => {
-      if (document.visibilityState === "visible") reconnectNow();
+      if (document.visibilityState !== "visible") return;
+      // A socket the server dropped while the phone slept answers this ping with a close.
+      if (socketRef.current) ping(socketRef.current);
+      else reconnectNow();
     };
     document.addEventListener("visibilitychange", onVisible);
 

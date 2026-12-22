@@ -17,6 +17,7 @@ import { SESSION_TTL_MS } from "./auth/service";
 import type { AssetBody } from "./assets/service";
 import { MAX_MEDIA_BYTES, parseFileRange } from "./assets/media";
 import { badRequest, forbidden, HttpError, notFound, unauthorized } from "./http-errors";
+import { keepAlive } from "./keep-alive";
 import type { Subscriber } from "./lobbies/service";
 
 export const SESSION_COOKIE = "asobiba_session";
@@ -444,6 +445,7 @@ export function registerRoutes(app: FastifyInstance, s: Services): void {
     };
     const sub: Subscriber = { userId: user.id, send, closed: () => socket.readyState === socket.CLOSING || socket.readyState === socket.CLOSED };
     const stopWatching = s.auth.watchSession(token, () => socket.close(4401, "session_ended"));
+    const stopPings = keepAlive(socket);
     let expiryTimer: NodeJS.Timeout | undefined;
     const checkExpiry = async () => {
       const expires = await s.auth.sessionExpiresAt(token);
@@ -477,6 +479,6 @@ export function registerRoutes(app: FastifyInstance, s: Services): void {
           message: err?.message ?? (e instanceof SyntaxError ? "Неверное сообщение" : "Ошибка сервера") });
       });
     });
-    socket.on("close", () => { clearTimeout(expiryTimer); stopWatching(); s.lobbies.unsubscribe(sub); });
+    socket.on("close", () => { clearTimeout(expiryTimer); stopPings(); stopWatching(); s.lobbies.unsubscribe(sub); });
   });
 }

@@ -138,6 +138,11 @@ describe("sorting round", () => {
 
 describe("sorting flow", () => {
   const presence = (t: ReturnType<typeof start>, seat: number, online: boolean, at: number) => t.match.dispatchControl("system", { type: "presence", seat, online }, at);
+  it("waits through a shared outage even when the sockets close one by one", () => {
+    const t = start({ hostSeat: null }); t.sort(1, 1); t.sort(2, 2);
+    [0, 1, 2].forEach((s) => presence(t, s, false, 100 + s)); t.match.advance(60_000); expect(t.view().phase).toBe("choose");
+    presence(t, 1, true, 60_001); expect(t.view().phase).toBe("countdown");
+  });
   it("does not wait for a player who is gone, but forgives a short loss of connection", () => {
     const t = start({ hostSeat: null }); t.sort(0, 1); t.sort(1, 2); presence(t, 2, false, 100);
     t.match.advance(100 + ABSENT_MS - 1); expect(t.view().phase).toBe("choose");

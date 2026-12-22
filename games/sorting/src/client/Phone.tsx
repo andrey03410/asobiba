@@ -7,13 +7,20 @@ import { LOOK } from "./looks";
 import { Backdrop, CategoryIcon, parseVisual, PortraitCard, Root, shortName, Thumb, toneOf, useNow, useReducedMotion } from "./parts";
 import { FinaleView, fitSize, ResultTable } from "./Results";
 import { RevealPlayer } from "./RevealPlayer";
-import { clock, seconds, useHostControl } from "./Screen";
+import { clock, seconds, stampOf, useHostControl } from "./Screen";
 
-/** Mirrors the server rule, so the tap answers at once; the server view wins. */
+/** Mirrors the server rule, so the tap answers at once. */
 export function placeLocally(placement: Placement, item: string, category: string | null, single: boolean): Placement {
   const next = { ...placement, [item]: category };
   if (single && category) for (const other of Object.keys(next)) if (other !== item && next[other] === category) next[other] = null;
   return next;
+}
+/** A tap on its way to the server. */
+export interface PendingPlace { item: string; category: string; single: boolean }
+export const overlay = (mine: Placement, pending: PendingPlace[]) => pending.reduce((p, x) => placeLocally(p, x.item, x.category, x.single), mine);
+/** The server answers in order: a confirmed tap confirms every tap before it. */
+export function unconfirmed(mine: Placement, pending: PendingPlace[]): PendingPlace[] {
+  return pending.slice(pending.findLastIndex((x) => mine[x.item] === x.category) + 1);
 }
 const quoted = (item: PublicItem) => item.kind === "poster" ? `«${item.name}»` : shortName(item);
 
@@ -22,16 +29,19 @@ export function Phone({ match, config, seat, assetUrl, onAction, onControl, cont
   const names = view.players.map((p) => playerNames?.[p.seat] ?? `Игрок ${p.seat + 1}`), me = view.players.find((p) => p.seat === seat);
   const reduced = useReducedMotion(), isHost = controlRole === "host";
   const now = useNow(clockOffset, view.phase === "countdown" || view.choiceEndsAt !== null || view.phase === "finished", 200);
-  const [draft, setDraft] = useState<Placement | null>(null);
+  const [pendingPlaces, setPendingPlaces] = useState<PendingPlace[]>([]);
+  const [finaleMs, setFinaleMs] = useState<number | null>(null);
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [failed, setFailed] = useState("");
-  const { next, close, pending } = useHostControl(view, connected, onControl, isHost);
+  const { next, close, pending } = useHostControl(view, connected, onControl, isHost, clockOffset);
   const mineKey = JSON.stringify(view.mine);
-  // The answer of the server, a new round or a reconnect replaces the local draft.
-  useEffect(() => setDraft(null), [mineKey, view.round, view.phase, connected]);
-  useEffect(() => { if (!draft) return; const timer = window.setTimeout(() => setDraft(null), 2500); return () => window.clearTimeout(timer); }, [draft]);
+  // Fast taps wait for their own answers: the reply to the first must not undo the second.
+  useEffect(() => setPendingPlaces((list) => list.length ? unconfirmed(view.mine ?? {}, list) : list), [mineKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setPendingPlaces([]), [view.round, view.phase, connected]);
+  // A refused tap gets no new view, so it expires by itself.
+  useEffect(() => { if (!pendingPlaces.length) return; const timer = window.setTimeout(() => setPendingPlaces([]), 2500); return () => window.clearTimeout(timer); }, [pendingPlaces]);
   useEffect(() => setPicked(undefined), [view.round]);
-  const mine = draft ?? view.mine ?? {};
+  const mine = overlay(view.mine ?? {}, pendingPlaces);
   const free = view.items.find((item) => !mine[item.id])?.id ?? null;
   // Nothing picked by hand: the next free card is ready for a category.
   const current = picked === undefined || (picked !== null && !view.items.some((i) => i.id === picked)) ? free : picked;
@@ -40,11 +50,11 @@ export function Phone({ match, config, seat, assetUrl, onAction, onControl, cont
   const drop = (category: string) => {
     if (!canAct || !current) return;
     const single = view.block.categories.find((c) => c.id === category)?.capacity === "one";
-    setDraft(placeLocally(mine, current, category, single));
+    setPendingPlaces((list) => [...list.filter((x) => x.item !== current), { item: current, category, single }]);
     setPicked(undefined);
     send({ type: "place", round: view.round, item: current, category });
   };
-  const stamp = `${view.round}:${view.phase}`;
+  const stamp = stampOf(view), paused = Boolean(match.pause);
   const onFail = useCallback(() => setFailed(stamp), [stamp]);
   const hint = !connected ? "Связь прервана, переподключаемся…" : me?.ready ? "Ждём остальных, выбор можно менять" : current ? `${quoted(view.items.find((i) => i.id === current)!)}: выберите категорию` : "Всё разложено, нажмите «Готово»";
   const host = isHost && view.phase !== "finished" && view.phase !== "countdown" && <div className="srt-host">
@@ -69,12 +79,15 @@ export function Phone({ match, config, seat, assetUrl, onAction, onControl, cont
   </>;
   else if (view.phase === "countdown") body = <div className="srt-wait" role="status"><b className="srt-digit" key={seconds(view.countdownEndsAt!, now)}>{Math.max(1, seconds(view.countdownEndsAt!, now))}</b><p>Выбор закрыт</p></div>;
   else if (view.phase === "reveal" && (view.watchScreen || !view.table)) body = <div className="srt-wait" role="status"><svg className="srt-tv-icon" viewBox="0 0 96 72" aria-hidden="true"><rect x="4" y="4" width="88" height="54" rx="5" /><path d="M32 68h32" /><circle cx="48" cy="31" r="9" /></svg><h1>Смотрите на экран</h1><p>Таблица появится здесь после раскрытия</p></div>;
-  else if (view.phase === "reveal" && view.revealStartedAt !== null && failed !== stamp) body = <><div className="srt-plan-tall"><RevealPlayer key={stamp} visual={visual} tempo={tempo} frame="tall" reduced={reduced} names={names} assetUrl={assetUrl} startedAt={view.revealStartedAt} clockOffset={clockOffset} muted={!isHost}
+  else if (view.phase === "reveal" && view.revealStartedAt !== null && failed !== stamp) body = <><div className="srt-plan-tall"><RevealPlayer key={stamp} visual={visual} tempo={tempo} frame="tall" reduced={reduced} names={names} assetUrl={assetUrl} startedAt={view.revealStartedAt} clockOffset={clockOffset} muted={!isHost} paused={paused}
     content={{ kind: "reveal", block: view.block, items: view.items, table: view.table! }} onFail={onFail} /></div>{host}</>;
   else if (view.phase === "finished" && view.finale) {
     const total = view.finale.blocks.reduce((sum, b) => sum + 4000 + 520 * b.leaders.filter((l) => l.items.length).length, 0);
-    body = view.finishedAt !== null && now - view.finishedAt < total && !reduced
+    const opening = view.finishedAt !== null && now - view.finishedAt < (finaleMs ?? total) && !reduced && failed !== stamp;
+    body = opening && view.sharedScreen
       ? <div className="srt-wait" role="status"><h1>Итоги вечера</h1><p>Любимцы — на экране, подробности появятся здесь</p></div>
+      : opening ? <div className="srt-plan-tall"><RevealPlayer key={stamp} visual={visual} tempo={tempo} frame="tall" reduced={reduced} names={names} assetUrl={assetUrl} startedAt={view.finishedAt!} clockOffset={clockOffset} muted={!isHost} paused={paused}
+        content={{ kind: "finale", blocks: view.finale.blocks }} onDuration={setFinaleMs} onFail={onFail} /></div>
       : <><header className="srt-phone-head"><h1>Итоги вечера</h1></header><FinaleView finale={view.finale} look={visual.look} assetUrl={assetUrl} names={names} /></>;
   } else body = <>{head("Обсуждаем")}<div className="srt-scroll">{view.table && <ResultTable block={view.block} items={view.items} table={view.table} names={names} look={visual.look} assetUrl={assetUrl} />}</div>{host}</>;
 
