@@ -275,7 +275,7 @@ function wake(s: SortingState, ctx: Ctx): SortingState {
   return settle({ ...s, absent: s.absent.map((a, i) => a || gone[i]!), offlineSince: s.offlineSince.map((at, i) => gone[i] ? null : at) }, now);
 }
 
-const played = (s: SortingState): PlayedRound[] => s.rounds.flatMap((r) => r.state === "done" ? [{ block: r.block, title: r.title, asked: r.asked, blockRound: r.blockRound, items: cards(s, r), choices: r.choices }] : []);
+const played = (s: SortingState): PlayedRound[] => s.rounds.flatMap((r) => r.state === "done" ? [{ block: r.block, title: r.title, asked: r.asked || s.rules.blocks[r.block]!.rounds === 1, blockRound: r.blockRound, items: cards(s, r), choices: r.choices }] : []);
 
 function view(s: SortingState, seat: number | null): SortingView {
   const own = seat !== null && validSeat(s, seat) ? seat : null, r = record(s), shared = s.screen?.shared ?? false;

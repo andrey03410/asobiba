@@ -181,24 +181,32 @@
 квизе при потере ИИ. Доступность считается по оставшимся вопросам. Для устных полей,
 проверяемых ведущим, нужен человек. Самопроверка и голосование остаются доступны с ИИ.
 
-## Раскладка — карточки по категориям на общем экране
+## Раскладка — карточки и общий экран
 
-- [`games/sorting/src/rules.ts`](../../games/sorting/src/rules.ts) — схема v1. Партия — блоки: категории (тон, значок, вместимость
-  `one`/`any`), пул `items[]`, `perRound`, `rounds`. Карточка — `character` (портрет заполняет рамку) или `poster`
-  (аниме, игра, вещь: картинка целиком). `poolSize` и `contents` вычисляются. Тон `love` требует `adult: true` у персонажей.
-- [`game.ts`](../../games/sorting/src/game.ts) — фазы `choose → countdown → reveal → review → finished`, один раунд SDK.
-  Действия `place`, `ready`, `sort` (весь выбор сразу: ИИ и симуляция), все с номером раунда. `close` и `next` — только хозяин.
-  Место без связи 8 с считается отсутствующим. `hostSeat: null` — хозяин зритель, раскрытие видит только экран;
-  `undefined` — симуляция, таблица листается сама. Длительность раскрытия — [`timing.ts`](../../games/sorting/src/timing.ts), она общая с планом douga.
-- Состав секретный (`secretRules`): до раунда карточек нет ни в виде, ни в публичных правилах, ни в превью.
-- [`client/looks.ts`](../../games/sorting/src/client/looks.ts) — облики `holo`, `manga`, `sakura`. Новый облик: запись здесь,
-  правила в `css.ts`, ветки формы в `reveal-plan.ts` и `StaticBoard.tsx`, портреты в `portraits.ts`, строка в `LOOKS`, руководстве и `themes`.
-  Контраст всех тонов проверяет тест.
-- [`Screen.tsx`](../../games/sorting/src/client/Screen.tsx) — экран зрителя в координатах 1280×720, [`Phone.tsx`](../../games/sorting/src/client/Phone.tsx) — игрок,
-  [`Results.tsx`](../../games/sorting/src/client/Results.tsx) — таблица и итоги, [`RevealPlayer.tsx`](../../games/sorting/src/client/RevealPlayer.tsx) — план douga по часам сервера.
-  Движок и построитель плана грузятся отдельно. Если план не собрался, сразу показывается таблица.
-- Проверка: `node scripts/verify-sorting.mjs` (MCP, экран-хозяин, три игрока, ИИ, обрыв, двойное «Дальше», финал);
-  `--browser --look manga --preset anime-tier-list` открывает живое лобби для браузера.
+- [`rules.ts`](../../games/sorting/src/rules.ts) — схема v2. Вечер — блоки трёх видов (`mode`): `sort` — по категориям, `pick` — выбрать
+  `pick` карточек (`ordered` — топ с местами, очки N…1), `line` — одна из 8 линий сетки 3×3. У блока пул `items[]`, `rounds`
+  и `questions[]`: свой вопрос раунда и, если нужно, точный список карточек. Карточка — `character` или `poster` (картинка целиком).
+  `poolSize` и `contents` вычисляются. Тон `love` требует `adult: true` у персонажей.
+- [`choices.ts`](../../games/sorting/src/choices.ts) — выбор игрока любого вида и подсчёты: голоса, победители, общий топ.
+- [`game.ts`](../../games/sorting/src/game.ts) — фазы `choose → countdown → reveal → review`, в конце `finale`. У каждого раунда своя запись
+  (`open|done|skipped`), указатель ходит по ним. Каждая смена экрана увеличивает `step`, команда хозяина его называет: двойное
+  нажатие получает `stale_step`. Команды: `close, reopen, next, replay, back, goto, again, skip, undo, finish`. Отмена пропуска
+  и повтора живёт 10 с и возвращает запись только этого раунда. `finale` — живая фаза: из итогов можно вернуться, партия
+  закрывается по `finish` или через 10 минут.
+- Место без связи 8 с считается отсутствующим. Общий экран — хозяин вне стола: сервер шлёт `screen {shared, online}`. Раскрытие видит
+  только он, а если экран пропал на 8 с — и телефоны. Без команды `screen` идёт симуляция, таблица листается сама.
+- Состав и вопросы секретны (`secretRules`): до раунда их нет ни в виде, ни в публичных правилах, ни в превью.
+- Раскрытие рисует React по часам сервера: [`timing.ts`](../../games/sorting/src/timing.ts) отдаёт список тактов, [`clock.ts`](../../games/sorting/src/client/clock.ts)
+  переводит время в состояние экрана. Поэтому перезагрузка, пауза и поздний вход показывают один и тот же кадр. douga здесь не нужна.
+- Клиент: [`Screen.tsx`](../../games/sorting/src/client/Screen.tsx) — экран 1280×720 и клавиши, [`host.ts`](../../games/sorting/src/client/host.ts) — что доступно хозяину
+  в каждый момент, [`Menu.tsx`](../../games/sorting/src/client/Menu.tsx) — боковое меню и шторка телефона, [`Phone.tsx`](../../games/sorting/src/client/Phone.tsx) и
+  [`PhoneChoose.tsx`](../../games/sorting/src/client/PhoneChoose.tsx) — игрок, [`rounds.tsx`](../../games/sorting/src/client/rounds.tsx) — раскрытие и таблицы,
+  [`Results.tsx`](../../games/sorting/src/client/Results.tsx) — итоги, [`StaticBoard.tsx`](../../games/sorting/src/client/StaticBoard.tsx) — превью.
+- [`looks.ts`](../../games/sorting/src/client/looks.ts) — облики `holo`, `manga`, `sakura`, `arcade`, `matsuri`. Новый облик: запись здесь (тоны и 8 цветов
+  игроков), формы в `css-looks.ts`, фон в `parts.tsx` и `StaticBoard.tsx`, палитра в `portraits.ts`, строка в `LOOKS`, руководстве и `themes`,
+  шрифт woff2 для сайта и ttf для превью. Контраст проверяет тест.
+- Проверка: `node scripts/verify-sorting.mjs` — весь вечер через MCP и WebSocket, около минуты;
+  `--browser --look manga --preset evening` открывает живое лобби для браузера.
 
 ## Как добавить игру
 

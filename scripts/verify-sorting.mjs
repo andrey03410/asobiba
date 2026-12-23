@@ -3,7 +3,7 @@
 // as a spectator, three people and an AI seat play. Evidence stays in storage/.
 // Needs `npm run dev` and scripts/seed-verify.ts.
 //   node scripts/verify-sorting.mjs                      full scenario over HTTP, WebSocket and MCP, about a minute
-//   node scripts/verify-sorting.mjs --browser --look manga [--preset tier-list] [--host-plays] [--wait-start]
+//   node scripts/verify-sorting.mjs --browser --look manga [--preset tier-list] [--host-plays] [--wait-start | --start-in-browser]
 //     opens a lobby for a browser: verify-a is the TV, verify-b the phone, the others answer by themselves.
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -102,7 +102,7 @@ if (flag("browser")) {
   console.log(`BROWSER ${web}/lobby/${lobby.id}`);
   // Start only when both pages are open: a seat that never connected is not waited for.
   if (flag("wait-start")) await new Promise((ok) => process.stdin.once("data", ok));
-  await tv.request("POST", `/api/lobbies/${lobby.id}/start`);
+  if (!flag("start-in-browser")) await tv.request("POST", `/api/lobbies/${lobby.id}/start`);
   let shift = 0;
   const auto = (peer) => { const g = peer.game; if (g?.phase !== "choose" || g.players[g.seat].ready || peer.done === g.step) return; peer.done = g.step; const s = shift++;
     setTimeout(() => peer.act(choice(g, s)), 700); };

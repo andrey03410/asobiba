@@ -90,8 +90,8 @@ Cookies peers для возобновления лежат только в иг�
 ## Живая проверка Раскладки
 
 `node scripts/verify-sorting.mjs` против запущенного dev и `seed-verify` (четыре аккаунта: verify-a — телевизор).
-`--browser --look sakura --preset own-categories --rounds 2` открывает лобби для браузера, `--wait-start` ждёт строку в stdin
-перед стартом, `--host-plays` сажает хозяина игроком. Чтобы не трогать свою базу, задайте dev и seed-verify
+`--browser --look sakura --preset own-categories --rounds 2` открывает лобби для браузера, `--start-in-browser` оставляет старт
+хозяину на странице, `--wait-start` ждёт строку в stdin, `--host-plays` сажает хозяина игроком. Чтобы не трогать свою базу, задайте dev и seed-verify
 `DATABASE_URL` и `ASOBIBA_STORAGE_DIR` внутри `storage/verification/`.
 
 ## История

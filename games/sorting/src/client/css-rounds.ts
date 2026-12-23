@@ -193,6 +193,7 @@ export const ROUNDS_CSS = `
 .k-place img.is-poster{object-fit:contain;object-position:50% 50%;background:var(--panel)}
 .k-place i{position:absolute;left:0;bottom:0;min-width:24px;height:24px;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);font:700 15px "Douga Manrope";font-style:normal}
 .k-ten-ph{flex:1 0 300px;min-height:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:9px 8px}
+.k-one b,.k-ten-ph b{hyphens:auto}
 .k-ten-ph b{flex:none;font-size:13px;line-height:1.15;height:1.2em;overflow:hidden}
 .has-posters .k-ten-ph b{height:2.3em}
 .k-ten-ph .is-in .srt-portrait{opacity:.5}
@@ -354,7 +355,12 @@ export const ROUNDS_CSS = `
 .srt-phone .k-who.is-crowd .srt-thumb{width:32px;height:32px}.srt-phone .k-who.is-crowd .k-chip{font-size:10px;padding:0 2px}
 .srt-phone .k-rows .k-votes{max-width:100%}.srt-phone .k-rows strong{flex:1 0 46%}
 .srt-phone .srt-nothing{font-size:18px}
+.srt-phone .srt-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.srt-phone .srt-tabs button{flex:none}
 .k-one[data-count="2"]{flex:0 1 330px;margin:auto 0}
+@media (min-width:700px) and (min-height:561px){
+.k-one:not([data-count="2"],[data-count="4"]){grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:minmax(0,1fr)}
+.srt-phone .k-sheet{left:50%;right:auto;width:560px;margin-left:-280px}
+}
 @media (orientation:portrait) and (max-height:740px){
 .k-one:is([data-count="5"],[data-count="6"]){grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
 }

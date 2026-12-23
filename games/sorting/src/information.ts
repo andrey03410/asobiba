@@ -57,7 +57,7 @@ export function summarizeSortingConfig({ rules: r, visual }: ConfigDocument<Sort
   return {
     players: { min: 1, max: r.players }, objective: "Выбрать карточки и сравнить вкусы. Победителя нет.",
     turn: "Выберите, как просит раунд, и нажмите «Готово».", victory: "Победителя нет: в финале показываются итоги вечера.",
-    highlights: [`Раундов: ${rounds}`, ...r.blocks.map((b) => `${b.title}: ${short(b)}`)].slice(0, 4),
+    highlights: [`Раундов: ${rounds}`, ...r.blocks.slice(0, r.blocks.length > 3 ? 2 : 3).map((b) => `${b.title}: ${short(b)}`), ...(r.blocks.length > 3 ? [`И ещё: ${r.blocks.slice(2).map((b) => b.title).join(", ")}`] : [])],
     sections: [
       ...r.blocks.map((b) => ({ id: `block-${b.id}`, title: b.title, items: [
         blockRule(b),

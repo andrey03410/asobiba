@@ -40,6 +40,8 @@ export const SORTING_PRESETS: ConfigPreset[] = [
   { id: "top-five", title: "Топ-5", description: "Десять персонажей, пять мест по порядку и общий топ компании. Облик «Мацури»",
     config: { rules: { players: 3, blocks: [{ mode: "pick", id: "top", title: "Топ-5", pick: 5, ordered: true, perRound: 10, rounds: 3, items: demoCharacters(), questions: [
       { title: "Топ-5 персонажей", items: TEN }, { title: "Топ-5 наставников", items: [...TEN].reverse() }, { title: "Топ-5 соседей по дому", items: [...TEN.slice(5), ...TEN.slice(0, 5)] }] }] }, visual: { look: "matsuri" } } },
+  { id: "top-anime", title: "Топ-5 аниме", description: "Топ из десяти постеров: на карточках сами аниме. Облик «Аркада»",
+    config: { rules: { players: 3, blocks: [{ mode: "pick", id: "shows", title: "Топ-5 аниме", pick: 5, ordered: true, perRound: 10, rounds: 1, items: demoPosters() }] }, visual: { look: "arcade" } } },
   { id: "one-line", title: "Забери одну линию", description: "Сетка 3×3: ряд, столбец или диагональ ваши, остальные шесть теряются. Облик «Голограмма»",
     config: { rules: { players: 3, blocks: [{ mode: "line", id: "line", title: "Забери одну линию", rounds: 3, items: demoCharacters(), questions: [
       { title: "Забери одну линию", items: NINE }, { title: "Кто полетит с вами?", items: [...NINE].reverse() }, { title: "Кого спасёте?", items: ids("leo", "akari", "kai", "shin", "mio", "ren", "rin", "haru", "sora") }] }] }, visual: { look: "holo" } } },
