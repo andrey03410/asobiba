@@ -45,16 +45,18 @@ function dispute(counts: number[]): number {
 }
 /** A long evening keeps the rounds with the clearest result, in their own order. */
 const SHOWN_ROUNDS = 10;
+const once = (rounds: PlayedRound[]) => [...new Map(rounds.flatMap((r) => r.items.map((i) => [i.id, i] as const))).values()];
 const TONE_RING: Tone[] = ["gold", "sky", "love", "fresh", "fire", "magic", "calm", "danger", "neutral", "dark"];
 
 type Shown = Pick<FinaleBlock, "leaders" | "tiers" | "contested">;
 
 function sortFinale(block: Extract<Block, { mode: "sort" }>, rounds: PlayedRound[]): Shown {
   const placed = (c: Choice, id: string) => c.mode === "sort" ? c.placement[id] : null;
-  const tally = rounds.flatMap((round) => round.items.map((item) => {
-    const counts = block.categories.map((c) => round.choices.filter((p) => placed(p, item.id) === c.id).length);
+  // A card may come back in a later round: its votes add up.
+  const tally = once(rounds).map((item) => {
+    const counts = block.categories.map((c) => rounds.reduce((sum, round) => sum + round.choices.filter((p) => placed(p, item.id) === c.id).length, 0));
     return { item, counts, votes: counts.reduce((a, b) => a + b, 0) };
-  }));
+  });
   const leaders = block.categories.map((c, i): Leader => {
     const count = Math.max(0, ...tally.map((t) => t.counts[i]!));
     return { id: c.id, label: c.label, tone: c.tone, icon: c.icon, ...(c.image ? { image: c.image } : {}), note: votesText(count), items: count > 0 ? tally.filter((t) => t.counts[i] === count).map((t) => t.item) : [] };
@@ -95,7 +97,7 @@ function pickFinale(block: Extract<Block, { mode: "pick" }>, rounds: PlayedRound
 function lineFinale(rounds: PlayedRound[], seats: number): Shown {
   const all = rounds.flatMap((round) => votesOf(round.items.map((i) => i.id), round.choices).map((v) => ({ item: round.items.find((i) => i.id === v.item)!, n: v.seats.length })));
   const most = Math.max(0, ...all.map((x) => x.n));
-  const group = (id: string, label: string, tone: Tone, icon: IconId, n: number, note: string): Leader => ({ id, label, tone, icon, note, items: all.filter((x) => x.n === n).map((x) => x.item) });
+  const group = (id: string, label: string, tone: Tone, icon: IconId, n: number, note: string): Leader => ({ id, label, tone, icon, note, items: [...new Map(all.filter((x) => x.n === n).map((x) => [x.item.id, x.item])).values()] });
   const split = seats > 1 ? rounds.map((round) => { const lines = round.choices.flatMap((c) => c.mode === "line" && c.line !== null ? [c.line] : []); return { round, lines: new Set(lines).size, value: dispute([...new Set(lines)].map((l) => lines.filter((x) => x === l).length)) }; }).sort((a, b) => b.value - a.value)[0] : undefined;
   return {
     leaders: [

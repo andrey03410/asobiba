@@ -35,7 +35,7 @@ export function Phone(props: BoardProps) {
   const mine = draft ?? view.mine, ready = Boolean(me?.ready) && !draft, enabled = connected && Boolean(onAction) && !paused, { block } = view;
   const send = (action: SortingAction) => onAction?.(action);
   const say = (hint: string) => <p className="srt-say" role="status">{!connected ? "Связь прервана, переподключаемся…" : ready ? "Ждём остальных, выбор можно менять" : hint}</p>;
-  const head = (title: string, note = `Раунд ${view.round} из ${view.totalRounds}`) => <header className="srt-phone-head">{note && <p><span>{connected || view.phase === "choose" ? note : "Нет связи, переподключаемся…"}</span>{view.choiceEndsAt !== null && <span className="srt-clock" role="timer">{clock(seconds(view.choiceEndsAt, now))}</span>}</p>}<h1>{title}</h1></header>;
+  const head = (title: string, note = `Раунд ${view.round} из ${view.totalRounds}`) => <header className="srt-phone-head">{note && <p><span>{connected || view.phase === "choose" ? note : "Нет связи, переподключаемся…"}</span>{view.choiceEndsAt !== null && <span className="srt-clock" role="timer">{clock(seconds(view.choiceEndsAt, now))}</span>}</p>}<h1 className={title.length > 28 ? "is-long" : undefined}>{title}</h1></header>;
   const round = { view, names, look: visual.look, assetUrl };
   // The host at the table turns the rounds here; everything else is in the menu.
   const next = isHost && !paused && (view.phase === "reveal" || view.phase === "review") && !view.watchScreen && <button type="button" className={view.phase === "review" ? "srt-main" : "srt-main srt-undo"} disabled={host.pending} onClick={() => host.run("next")}>{view.phase === "reveal" ? "Сразу к итогу" : nextRound(view) ? "Дальше" : "К итогам"}</button>;

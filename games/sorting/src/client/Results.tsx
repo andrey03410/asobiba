@@ -40,7 +40,7 @@ function Leaders({ block, look, assetUrl }: Common & { block: FinaleBlock }) {
     const item = leader.items[0], more = leader.items.length - 1;
     return <article key={leader.id} className="srt-leader" style={{ ...toneOf(LOOK[look], leader), "--i": i, "--fit": `${words ? Math.min(fit, leaders.length > 4 ? 15 : 21) : fit}px` } as CSSProperties}>
       <h3>{!words && <CategoryIcon category={leader} size={26} assetUrl={assetUrl} />}<span>{leader.label}</span></h3>
-      {item ? <><PortraitCard item={item} look={look} assetUrl={assetUrl} index={i} alt={false} /><strong>{item.name}</strong><span>{[leader.note, more ? `и ещё ${more}` : ""].filter(Boolean).join(" · ")}</span></> : <span className="srt-late">{block.mode === "sort" ? "Пусто" : "Мнения разошлись"}</span>}
+      {item ? <><PortraitCard item={item} look={look} assetUrl={assetUrl} index={i} alt={false} /><strong>{item.name}</strong><span>{[leader.note, more ? `и\u00a0ещё\u00a0${more}` : ""].filter(Boolean).join(" · ")}</span></> : <span className="srt-late">{block.mode === "sort" ? "Пусто" : "Мнения разошлись"}</span>}
     </article>;
   })}</div>;
 }

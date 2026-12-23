@@ -60,7 +60,7 @@ export function PickChoose({ view, block, mine, enabled, look, assetUrl, onChang
   const hint = ordered ? held ? `${quoted(find(held))}: с кем поменять?` : next !== null ? `${works ? "Что" : "Кто"} на ${next + 1}-м месте?` : full ? "Все места заняты. Уберите карточку или поменяйте места" : "Топ готов. Нажмите место, чтобы поменять"
     : single ? order[0] ? `Ваш выбор: ${quoted(find(order[0]))}` : works ? "Выберите одну карточку" : "Выберите одного"
     : free < 0 ? full ? "Сначала уберите одну карточку" : "Выбрано, нажмите «Готово»" : `Выберите ${works ? `карточек: ${block.pick}` : COUNT[block.pick]}${chosen ? `, осталось ${block.pick - chosen}` : ""}`;
-  const large = !ordered && items.length <= 6, cols = large ? items.length === 2 ? 1 : 2 : items.length <= 6 ? 3 : 4;
+  const large = !ordered && items.length <= 6, cols = large ? 2 : items.length <= 6 ? 3 : 4;
   return <>{ordered && <div className="k-places" style={{ "--n": block.pick } as CSSProperties}>{order.map((id, p) => { const item = id ? find(id) : null;
       return <button type="button" key={p} className={`k-place${item ? " is-full" : ""}${p === next ? " is-target" : ""}`} disabled={!enabled} onClick={() => place(p)} aria-label={`${p + 1}-е место${item ? `: ${item.name}` : ", свободно"}`}>{item ? <><img className={item.kind === "poster" ? "is-poster" : undefined} src={portraitSrc(item.image, look, assetUrl)} alt="" /><i>{p + 1}</i></> : p + 1}</button>; })}</div>}
     {ordered && say(hint)}

@@ -190,10 +190,10 @@ ${face("Douga Manrope", "manrope-700", 700)}
 .srt-hand{position:relative;width:100%;height:100%;max-width:560px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:12px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 .srt-phone-head{flex:none}
 .srt-phone-head p{display:flex;justify-content:space-between;font-size:15px;font-weight:700;color:var(--muted)}
-.srt-phone-head h1{font-size:calc(28px*var(--size));line-height:1.15;overflow-wrap:anywhere}
-.srt-picks{flex:1 1 210px;min-height:170px;max-height:300px;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px;padding-top:8px}
+.srt-phone-head h1{font-size:calc(28px*var(--size));line-height:1.15;overflow-wrap:anywhere}.srt-phone-head h1.is-long{font-size:calc(20px*var(--size))}
+.srt-picks{flex:1 1 210px;min-height:170px;max-height:300px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-top:8px}
 .srt-picks[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
-.srt-picks:is([data-count="5"],[data-count="6"]){grid-template-columns:repeat(3,minmax(0,1fr));flex-basis:380px;min-height:380px;max-height:460px}
+.srt-picks:is([data-count="5"],[data-count="6"]){grid-template-columns:repeat(3,minmax(0,1fr));flex-basis:380px;min-height:280px;max-height:460px}
 .srt-picks[data-count="1"]{grid-template-columns:minmax(0,240px);justify-content:center;flex-basis:280px;max-height:380px}
 .srt-picks[data-count="2"]{grid-template-columns:repeat(2,minmax(0,180px));justify-content:center}
 .srt-pick{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:0;border:0;background:none;text-align:center;transition:transform .22s ease,opacity .2s}

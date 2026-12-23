@@ -39,6 +39,7 @@ export const ROUNDS_CSS = `
 .k-best.is-over .k-cand.is-win{transform:scale(1.14) translateY(8px)}
 .k-verdict{position:absolute;left:0;right:0;bottom:34px;display:flex;justify-content:center;align-items:center;gap:16px;font-size:calc(42px*var(--size));color:var(--accent);animation:srt-count .5s cubic-bezier(.2,.8,.3,1) both}
 @keyframes k-land{from{opacity:0;transform:translateY(230px) scale(1.5)}60%{opacity:1}}
+.k-duo>.srt-nothing{grid-column:1/-1}
 .k-duo{position:absolute;left:56px;right:56px;top:112px;bottom:108px;display:grid;grid-template-columns:330px minmax(0,1fr);gap:56px;align-items:center}
 .k-hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:16px}
 .k-hero .srt-portrait{width:270px;height:358px}
@@ -133,7 +134,7 @@ export const ROUNDS_CSS = `
 .k-took{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:12px 18px;transition:opacity .4s}
 .k-side .k-took{max-height:166px}
 .k-took header{display:flex;align-items:center;gap:14px}
-.k-took header span:last-child{color:var(--muted);font-size:18px;font-weight:700}
+.k-took header>span:last-child{color:var(--muted);font-size:18px;font-weight:700}
 .k-took .k-three{display:flex;gap:10px;visibility:hidden}
 .k-took.is-open .k-three{visibility:visible}
 .k-took.is-open .k-three figure{animation:srt-in .45s cubic-bezier(.2,1,.3,1) calc(var(--i)*.13s) both}
@@ -225,7 +226,7 @@ export const ROUNDS_CSS = `
 .has-posters .k-mini .k-tile>b{display:none}
 .k-mini .k-lines path{stroke-width:7}.k-mini .k-lines .k-halo{stroke-width:12}.k-mini .k-mark{font-size:13px;padding:3px 8px}
 .srt-phone .k-scroll{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
-.srt-phone .k-took{flex:none;padding:8px 12px;gap:0}.srt-phone .k-took header span:last-child{font-size:14px}
+.srt-phone .k-took{flex:none;padding:8px 12px;gap:0}.srt-phone .k-took header>span:last-child{font-size:14px}
 .srt-phone .k-sum{font-size:15px}
 .srt-leader h3{white-space:normal;text-align:center;justify-content:center}
 @media(prefers-reduced-motion:reduce){.k-late,.k-verdict,.k-votes .k-chip,.k-ten article,.k-steps article,.k-field .k-tile,.k-draw *{animation:none!important}}
@@ -259,6 +260,9 @@ export const ROUNDS_CSS = `
 .k-best:is(.is-many,.is-crowd):not(.is-two) .k-votes{flex-flow:row wrap;justify-content:center;gap:6px}
 .k-best:is(.is-many,.is-crowd):not(.is-two) .k-chip{min-height:34px;font-size:16px;padding:0 9px;max-width:84px}
 .k-late-seats{position:absolute;left:0;right:0;bottom:44px;text-align:center;font-size:22px;color:var(--muted)}
+.k-best:not(.is-many,.is-crowd,.is-two) .k-votes:has(>:nth-child(3)){flex-flow:row wrap;justify-content:center;gap:6px}
+.srt-arcade .k-best:not(.is-many,.is-crowd,.is-two) .k-votes:has(>:nth-child(3)){gap:12px 14px}
+.k-best:not(.is-many,.is-crowd,.is-two) .k-votes:has(>:nth-child(3)) .k-chip{min-height:38px;font-size:18px;padding:0 12px;max-width:120px}
 .k-verdict{white-space:nowrap}
 .k-slot em{font-style:normal;color:var(--muted);font-size:20px}
 .k-slot .k-in{flex:1}
@@ -279,14 +283,18 @@ export const ROUNDS_CSS = `
 .k-who:is(.is-many,.is-crowd) .k-chip{font-size:14px;padding:0 6px;max-width:100%}
 .k-who.is-crowd :is(td,th){padding:4px 3px}.k-who.is-crowd .srt-thumb{width:46px;height:46px}.k-who.is-crowd .k-chip{font-size:12px;padding:0 4px}.k-who.is-crowd .k-chip>span{text-overflow:clip}
 .k-rows.is-dense{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.k-rows.is-dense li{padding:8px 14px;gap:12px;flex-wrap:wrap}.k-rows.is-dense .srt-thumb{width:54px;height:54px}.k-rows.is-dense strong{font-size:19px}
+.k-rows.is-dense li{display:grid;grid-template-columns:54px minmax(0,1fr);gap:4px 12px;padding:8px 12px}.k-rows.is-dense .srt-thumb{width:54px;height:54px;grid-row:1/3}.k-rows.is-dense strong{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:center}
+.srt-arcade .k-rows.is-dense{gap:16px 20px}
 .k-rows.is-dense .k-chip,:is(.is-many,.is-crowd) .k-rows .k-chip{min-height:30px;font-size:15px;padding:0 10px;max-width:110px}
-.k-rows .k-votes{flex-wrap:wrap;justify-content:flex-end;max-width:60%}.k-rows.is-dense .k-votes{max-width:100%;gap:5px}
+.k-rows .k-votes{flex-wrap:wrap;justify-content:flex-end;max-width:60%}.k-rows.is-dense .k-votes{max-width:100%;gap:5px;justify-content:flex-start}
+:is(.is-many,.is-crowd)>.k-rows.is-dense .k-votes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}:is(.is-many,.is-crowd)>.k-rows.is-dense .k-chip{min-height:25px;font-size:12px;padding:0 4px;max-width:none}:is(.is-many,.is-crowd)>.k-rows.is-dense .k-chip>span{text-overflow:clip}
 .k-none+.k-none{margin-top:8px}
+.srt-tv .k-none{max-width:calc(100% - 214px);gap:8px}.srt-tv .k-none .srt-thumb{width:44px;height:44px}
 .k-side.is-many .k-took{padding:8px 14px;gap:5px}.k-side.is-many .k-three .srt-thumb{width:44px;height:44px}.k-side.is-many .k-three figcaption{display:none}.k-side.is-many{gap:9px}.k-side.is-many .k-took .k-chip{min-height:32px;font-size:17px}
-.k-side.is-crowd{gap:8px}.k-side.is-crowd .k-took{padding:4px 12px;gap:0}.k-side.is-crowd .k-three{display:none}.k-side.is-crowd .k-took .k-chip{min-height:30px;font-size:16px;padding:0 12px}.k-side.is-crowd .k-took header span:last-child{font-size:16px}
+.k-side.is-crowd{gap:8px}.k-side.is-crowd .k-took{padding:4px 12px;gap:0}.k-side.is-crowd .k-three{display:none}.k-side.is-crowd .k-took .k-chip{min-height:30px;font-size:16px;padding:0 12px}.k-side.is-crowd .k-took header>span:last-child{font-size:16px}
 .k-took header>.k-chip{max-width:190px}
-.k-took header span:last-child{white-space:nowrap}
+.k-took header>span:last-child{white-space:nowrap}
+.srt-many{flex-wrap:nowrap}.srt-many li{min-width:0;font-size:16px}.srt-many li span{max-width:98px}.srt-many li small{flex:none}.srt-many li:not(.is-away) small{display:none}.srt-arcade .srt-many{gap:16px}.srt-arcade .srt-many li{height:40px;padding:0 10px}
 .k-side .srt-ready.srt-many{flex-flow:row wrap;justify-content:center}
 .k-lanes{display:grid;grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:calc(28px - var(--rows)*3px)}
 .k-lanes.is-two{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:14px}
@@ -305,16 +313,19 @@ export const ROUNDS_CSS = `
 .srt-phone .k-scroll>*{flex-shrink:0}
 .srt-phone .k-chip{max-width:110px}
 .k-paused{position:absolute;inset:0;display:grid;place-items:center;font:700 calc(46px*var(--size)) var(--head),sans-serif;pointer-events:none}
-.srt-phone .k-live{overflow-x:hidden}
+.srt-phone .k-scroll{overflow-x:hidden}
+.srt.srt-phone .k-best .k-cand{transform:none!important}
+.srt-phone.srt-arcade .k-best.is-over .k-cand.is-win .srt-portrait{box-shadow:0 0 0 4px #ffd43b,0 0 0 7px var(--line)}
+.srt-phone :is(.k-cand h2,.k-verdict,.k-hero h2,.k-one-card h2){overflow-wrap:anywhere;max-width:100%}
 .srt-phone .k-best,.srt-phone .k-best.is-two{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px}
 .srt-phone .k-best[data-count="2"],.srt-phone .k-best[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .srt-phone .k-best.is-two{grid-template-columns:repeat(4,minmax(0,1fr))}
 .srt-phone .k-best .k-cand{position:relative;width:auto;min-width:0}
-.srt-phone .k-best .srt-portrait{width:100%;height:auto;aspect-ratio:3/4}
+.srt.srt-phone .k-best .srt-portrait{width:100%;height:auto;aspect-ratio:3/4}
 .srt-phone .k-best h2{margin-top:6px;font-size:14px;min-height:1.2em;-webkit-line-clamp:1;font-family:inherit;text-transform:none}
 .srt-phone .k-best .k-votes{position:absolute;left:0;right:0;top:0;height:calc(100% - 26px);margin:0;padding:0 2px 5px;flex-flow:row wrap;justify-content:center;align-content:flex-end;gap:3px;z-index:3}
 .srt-phone .k-best .k-chip,.srt-phone .k-best.is-two .k-chip{min-height:24px;font-size:12px;padding:0 7px;max-width:72px}
-.srt-phone .k-verdict{position:static;font-size:calc(26px*var(--size));white-space:normal;text-align:center}
+.srt.srt-phone .k-verdict{position:static;gap:10px;-webkit-text-stroke-width:6px;font-size:calc(26px*var(--size));white-space:normal;text-align:center}
 .srt-phone .k-late-seats{position:static;font-size:16px}
 .srt-phone .k-one-card{position:relative;left:auto;top:auto;width:auto;height:auto;display:flex;flex-direction:column;align-items:center}
 .srt-phone .k-one-card .srt-portrait{width:min(46vw,190px);height:auto;aspect-ratio:3/4;margin:0 auto}
@@ -341,8 +352,12 @@ export const ROUNDS_CSS = `
 .srt-phone .k-who{position:static;width:100%;font-size:13px}
 .srt-phone .k-who thead th{height:40px}.srt-phone .k-who tr>:first-child{width:26px;font-size:15px}.srt-phone .k-who :is(td,th){padding:5px 4px}.srt-phone .k-who .srt-thumb{width:42px;height:42px}
 .srt-phone .k-who.is-crowd .srt-thumb{width:32px;height:32px}.srt-phone .k-who.is-crowd .k-chip{font-size:10px;padding:0 2px}
-.srt-phone .k-rows .k-votes{max-width:100%}
+.srt-phone .k-rows .k-votes{max-width:100%}.srt-phone .k-rows strong{flex:1 0 46%}
 .srt-phone .srt-nothing{font-size:18px}
+.k-one[data-count="2"]{flex:0 1 330px;margin:auto 0}
+@media (orientation:portrait) and (max-height:740px){
+.k-one:is([data-count="5"],[data-count="6"]){grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+}
 @media (orientation:landscape) and (max-height:560px){
 .srt-phase-choose.srt-hand:is(.srt-mode-pick,.srt-mode-line){grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
 .srt-phase-choose:is(.srt-mode-pick,.srt-mode-line) .srt-phone-head{grid-column:2;grid-row:1}

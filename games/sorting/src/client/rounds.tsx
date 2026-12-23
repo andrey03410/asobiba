@@ -133,10 +133,11 @@ function PickReview({ view, names, look, assetUrl }: RoundProps) {
   const ids = idsOf(view), table = view.table!, votes = votesOf(ids, table).map((v) => ({ ...v, item: find(view, v.item) })), voters = table.filter((c) => taken(c, ids).length).length;
   const won = winnersOf(votesOf(ids, table), voters), shown = votes.filter((v) => v.seats.length).sort((a, b) => b.seats.length - a.seats.length), none = votes.filter((v) => !v.seats.length);
   const hero = (won.length ? shown.filter((v) => won.includes(v.item.id)) : shown).slice(0, 4), single = won.length === 1, late = table.flatMap((c, s) => taken(c, ids).length ? [] : [s]);
+  if (!shown.length) return <div className="k-duo k-late"><p className="srt-nothing k-head">Никто не успел</p></div>;
   return <div className="k-duo k-late"><div className={`k-hero${hero.length > 1 ? " is-many" : ""}`}>{hero.map((v, i) => <div key={v.item.id}><PortraitCard item={v.item} look={look} assetUrl={assetUrl} index={i} /></div>)}
-      {single ? <><h2>{hero[0]!.item.name}</h2><p><Glyph icon="crown" size={28} />{votesText(hero[0]!.seats.length)} из {table.length}</p></> : <h2>{!shown.length ? "Никто не успел" : won.length ? (view.block as PickPublic).pick === 1 ? "Ничья" : "Чаще всех" : "Все против всех"}</h2>}</div>
-    <div className={crowd(names).trim()}><ul className={`k-rows${shown.length > 5 ? " is-dense" : ""}`}>{shown.map((v) => <li key={v.item.id} className="k-panel"><Thumb item={v.item} look={look} assetUrl={assetUrl} /><strong>{v.item.name}</strong><Seats seats={v.seats} names={names} look={look} /></li>)}</ul>
-      {none.length > 0 && shown.length > 0 && <p className="k-none">Без голосов {none.map((v) => <Thumb key={v.item.id} item={v.item} look={look} assetUrl={assetUrl} />)}</p>}{late.length > 0 && shown.length > 0 && <p className="k-none">Не успели: {late.map((s) => names[s]).join(", ")}</p>}</div></div>;
+      {single ? <><h2>{hero[0]!.item.name}</h2><p><Glyph icon="crown" size={28} />{votesText(hero[0]!.seats.length)} из {table.length}</p></> : <h2>{voters === 1 ? "Выбор сделан" : won.length ? (view.block as PickPublic).pick === 1 ? "Ничья" : "Чаще всех" : "Все против всех"}</h2>}{won.length > hero.length && <p>и ещё {won.length - hero.length}</p>}</div>
+    <div className={crowd(names).trim()}><ul className={`k-rows${shown.length > 4 ? " is-dense" : ""}`}>{shown.map((v) => <li key={v.item.id} className="k-panel"><Thumb item={v.item} look={look} assetUrl={assetUrl} /><strong>{v.item.name}</strong><Seats seats={v.seats} names={names} look={look} /></li>)}</ul>
+      {none.length > 0 && <p className="k-none">Без голосов {none.map((v) => <Thumb key={v.item.id} item={v.item} look={look} assetUrl={assetUrl} />)}</p>}{late.length > 0 && <p className="k-none">Не успели: {late.map((s) => names[s]).join(", ")}</p>}</div></div>;
 }
 function WhoTable({ view, names, look, assetUrl }: RoundProps) {
   const { pick } = view.block as PickPublic;
