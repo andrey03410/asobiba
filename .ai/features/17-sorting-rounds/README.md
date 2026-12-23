@@ -2,11 +2,11 @@
 id: 17
 title: Раскладка — новые раунды и общий экран
 track: product
-stage: build
+stage: merged
 branch: feat/17-sorting-rounds
-pr:
+pr: https://github.com/andrey03410/asobiba/pull/21
 started: 2026-12-23
-merged:
+merged: 2026-12-23
 ---
 
 # 17. Раскладка — новые раунды и общий экран
@@ -22,9 +22,9 @@ merged:
 - [x] Продукт — [product.md](product.md)
 - [x] Техника — [tech.md](tech.md)
 - [x] План — [plan.md](plan.md)
-- [ ] Реализация и QG — [verify.md](verify.md)
-- [ ] Проверка владельцем — пропускается, автономный режим
-- [ ] Влито
+- [x] Реализация и QG — [verify.md](verify.md)
+- [x] Проверка владельцем — пропущена, автономный режим
+- [x] Влито — [PR #21](https://github.com/andrey03410/asobiba/pull/21)
 
 ## Хвосты
 
