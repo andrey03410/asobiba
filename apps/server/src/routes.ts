@@ -352,7 +352,7 @@ export function registerRoutes(app: FastifyInstance, s: Services): void {
   app.post("/api/lobbies", { bodyLimit: CONFIG_REQUEST_BODY_BYTES }, async (req, reply) => {
     const user = requireAccount(req);
     const body = parse(
-      z.object({ name: z.string().max(60).optional(), configId: z.string().min(1).max(80).optional(), config: z.unknown().optional() }),
+      z.object({ name: z.string().max(60).optional(), configId: z.string().min(1).max(80).optional(), config: z.unknown().optional(), hostRole: z.enum(["player", "spectator"]).optional() }),
       req.body,
     );
     const lobby = await s.lobbies.create(user, body);

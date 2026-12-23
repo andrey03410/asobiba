@@ -280,7 +280,7 @@ export interface LobbySummaryDto {
 }
 /**
  * GET /api/lobbies → { lobbies } (not closed, newest first)
- * POST /api/lobbies { name?, configId } | { name?, config } → 201 { lobby } (the host joins as a player)
+ * POST /api/lobbies { name?, configId } | { name?, config } → 201 { lobby } (the host joins as a player, in shared-screen games as a spectator; `hostRole` decides explicitly)
  * POST /api/lobbies/:id/config { name } → 201 { config: ConfigDto }   host only
  * GET /api/lobbies/:id → { lobby }
  * POST /api/lobbies/:id/join { role: "player" | "spectator" } → { lobby }
@@ -300,6 +300,8 @@ export interface CreateLobbyRequest {
   configId?: string;
   config?: unknown;
   agent?: LobbyAgentAssignment;
+  /** Where the host starts: in a seat or outside. By default outside only in games for a shared screen. */
+  hostRole?: "player" | "spectator";
 }
 
 // ---------- WebSocket /ws (session cookie auth) ----------

@@ -1,23 +1,18 @@
-import { readFileSync } from "node:fs";
-import { Match, presetDocument, type BoardProps, type ConfigDocument } from "@asobiba/sdk";
-import type { MeasureText } from "@douga/video/typography-types";
+import { Match, presetDocument, validateConfig, createCatalog, type BoardProps, type ConfigDocument, type StageMenu } from "@asobiba/sdk";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { demoCharacters, demoPosters, ICONS, LOOKS, sorting, TONES, type Category, type Placement, type SortingRules, type SortingView } from "../index";
-import { revealMs } from "../timing";
+import { COUNTDOWN_MS, demoCharacters, demoPosters, ICONS, LINES, LOOKS, NEXT_GUARD_MS, schedule, sorting, TONES, type Block, type Category, type SortingRules, type SortingView } from "../index";
 import { sortingClient } from "./index";
-import { DOUGA_ROOT_COLOR } from "./css";
+import { stageAt } from "./clock";
+import { SORTING_CSS } from "./css";
+import { backCommand, hostActions, nextRound } from "./host";
 import { chipGrid, laneBoxes, verdict } from "./layout";
 import { ICON, LOOK } from "./looks";
 import { needsFrame } from "./parts";
-import { overlay, placeLocally, unconfirmed } from "./Phone";
-import { buildFinalePlan, buildReveal, type PlanInput } from "./reveal-plan";
 
-const measureText: MeasureText = (text, style) => ({ width: [...text].length * style.fontSize * .55, fonts: [`${style.font}-${style.weight}-normal`], missing: [] });
-const input = (patch: Partial<PlanInput> = {}): PlanInput => ({ look: LOOK.holo, frame: "wide", tempo: "lively", reduced: false, plain: false, art: () => "data:image/png;base64,AA", categoryArt: () => null, names: Array.from({ length: 8 }, (_, i) => `Очень длинное имя ${i}`), measureText, ...patch });
+type Doc = ConfigDocument<SortingRules>;
+const doc = (id = "kiss-marry-kill") => presetDocument(sorting, sorting.presets.find((p) => p.id === id)!) as Doc;
 const categories = (n: number): Category[] => TONES.slice(0, n).map((tone, i) => ({ id: `c${i}`, label: `Категория ${i}`, tone, icon: ICONS[i]!, capacity: "any" }));
-const people = demoCharacters(6);
-const table = (seats: number, cats: number): Placement[] => Array.from({ length: seats }, (_, s) => Object.fromEntries(people.map((p, i) => [p.id, s === 3 ? null : `c${(s + i) % cats}`])));
 
 function luminance(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }) as [number, number, number];
@@ -26,45 +21,15 @@ function luminance(hex: string) {
 const contrast = (a: string, b: string) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p) as [number, number]; return (x + .05) / (y + .05); };
 
 describe("looks", () => {
-  it.each(LOOKS)("%s keeps every text readable on every tone", (id) => {
+  it.each(LOOKS)("%s keeps every text readable on every tone and player colour", (id) => {
     const l = LOOK[id];
     for (const tone of TONES) { expect(contrast(l.tones[tone], l.panel), `${tone} on panel`).toBeGreaterThanOrEqual(4.5); expect(contrast(l.onTone, l.tones[tone]), `text on ${tone}`).toBeGreaterThanOrEqual(4.5); }
+    expect(new Set(l.seats).size).toBe(8); for (const seat of l.seats) expect(contrast(l.onTone, seat), `text on ${seat}`).toBeGreaterThanOrEqual(4.5);
     for (const [text, on] of [[l.text, l.bg], [l.text, l.panel], [l.muted, l.bg], [l.muted, l.panel], [l.onAccent, l.accent]] as const) expect(contrast(text, on)).toBeGreaterThanOrEqual(4.5);
+    expect(SORTING_CSS).toContain(`font-family:"${l.family}"`);
   });
   it("draws every icon", () => { for (const icon of ICONS) expect(ICON[icon]).toMatch(/^M/); });
-});
-
-describe("reveal plan", () => {
-  it.each(LOOKS.flatMap((look) => (["wide", "tall"] as const).map((frame) => [look, frame] as const)))("%s %s compiles for any size of the table", (look, frame) => {
-    for (const [seats, cats, count] of [[1, 2, 1], [3, 3, 3], [8, 10, 6], [5, 5, 4]] as const) for (const reduced of [false, true]) {
-      const items = people.slice(0, count), res = buildReveal(input({ look: LOOK[look], frame, reduced }), { id: "b", title: "B", ordered: false, categories: categories(cats) }, items, table(seats, cats));
-      expect(res.problems).toEqual([]); expect(res.ready).toBe(true);
-      // The server turns the phase by the same clock the picture runs on.
-      expect(res.durationMs).toBe(revealMs("lively", count, seats));
-      expect(Math.abs(res.plan.durationInFrames / res.plan.fps * 1000 - res.durationMs)).toBeLessThan(120);
-      expect(res.cues.every((cue) => cue.at >= 0 && cue.at < res.durationMs)).toBe(true);
-    }
-  });
-  it("carries only the characters it was given", () => {
-    const text = JSON.stringify(buildReveal(input(), { id: "b", title: "B", ordered: false, categories: categories(3) }, people.slice(0, 1), table(3, 3)).plan);
-    expect(text).toContain(people[0]!.name); for (const other of people.slice(1)) expect(text).not.toContain(other.name);
-  });
-  it.each(LOOKS)("%s keeps a poster whole: no name over it and no cut corners", (look) => {
-    const asked: [number, number][] = [], show = demoPosters(1)[0]!;
-    const res = buildReveal(input({ look: LOOK[look], art: (_, w, h) => { asked.push([w, h]); return "data:image/png;base64,AA"; } }), { id: "b", title: "B", ordered: false, categories: categories(3) }, [show], [{ [show.id]: "c0" }]);
-    const nodes = res.plan.scenes[0]!.nodes, poster = nodes.find((n) => n.type === "image")!, name = nodes.find((n) => n.text?.toLowerCase() === show.name.toLowerCase())!;
-    expect(name.rect.y).toBeGreaterThanOrEqual(poster.rect.y + poster.rect.height - 1);
-    expect(asked).toEqual([[expect.closeTo(poster.rect.width / 1.5, 1), expect.closeTo(poster.rect.height / 1.5, 1)]]);
-    expect(nodes.filter((n) => n.path && n.parentId === poster.parentId)).toEqual([]);
-  });
-  it("compiles the finale", () => {
-    const cats = categories(5), block = { id: "b", title: "B", ordered: false, categories: cats, leaders: cats.map((c, i) => ({ categoryId: c.id, count: 2, items: i === 4 ? [] : [people[i]!] })) };
-    for (const frame of ["wide", "tall"] as const) expect(buildFinalePlan(input({ frame }), [block, block])).toMatchObject({ ready: true, problems: [] });
-  });
-  it("knows the colour douga paints under the video", () => {
-    const source = readFileSync(new URL("../../../../node_modules/@douga/render/src/StudioVideo.tsx", import.meta.url), "utf8");
-    expect(source).toContain(`<AbsoluteFill style={{ background: "${DOUGA_ROOT_COLOR}" }}>`);
-  });
+  it("asks nobody outside for fonts or pictures", () => expect(SORTING_CSS).not.toMatch(/https?:|@import/));
 });
 
 describe("layout", () => {
@@ -75,61 +40,97 @@ describe("layout", () => {
   it("comments on a vote", () => {
     const cats = categories(3), say = (...votes: (string | null)[]) => verdict("x", votes.map((v) => ({ x: v })), cats)?.text;
     expect(say("c0", "c0", "c0")).toBe("Единогласно!"); expect(say("c0", "c1", "c2")).toBe("Все против всех!"); expect(say("c0", "c0", "c1")).toBe("Категория 0!");
-    expect(say("c0", "c0", "c1", "c1")).toBe("Раскол!"); expect(say("c0", null)).toBeUndefined();
+    expect(say("c0", "c0", "c1", "c1")).toBe("Раскол!"); expect(say("c0", null)).toBeUndefined(); expect(say(null, null)).toBe("Никто не успел");
   });
   it("frames small and landscape pictures", () => { expect(needsFrame(600, 800)).toBe(false); expect(needsFrame(200, 300)).toBe(true); expect(needsFrame(1920, 1080)).toBe(true); });
 });
 
-describe("boards", () => {
-  const config = presetDocument(sorting, sorting.presets[0]) as ConfigDocument<SortingRules>;
-  const { Board } = sortingClient;
-  const render = (props: Partial<BoardProps> & Pick<BoardProps, "match">) => renderToStaticMarkup(<Board config={config} seat={null} assetUrl={(id) => `/files/assets/${id}`} stage connected playerNames={["Аня", "Боря", "Вера"]} {...props} />);
-  it("tells the TV who is ready and never what was chosen", () => {
-    const match = Match.start({ game: sorting, config, seats: 3, seed: 2, startedAt: 0 });
-    match.dispatchControl("system", { type: "host-seat", seat: null }, 0);
-    const { items } = match.view(null).game as SortingView, waiting = render({ match: match.view(null), controlRole: "host" });
-    match.dispatch(0, { type: "sort", round: 1, placements: items.map((item, i) => ({ item: item.id, category: ["kiss", "marry", "kill"][i] })) }, 1);
-    const html = render({ match: match.view(null), controlRole: "host" });
-    expect(html.match(/is-ready/g)).toHaveLength(1); expect(html).toContain("Закрыть выбор"); expect(waiting).not.toContain("is-ready");
-    expect(render({ match: match.view(null) })).not.toContain("Закрыть выбор");
-    const phone = render({ match: match.view(0), seat: 0, onAction() {} });
-    expect(phone).toContain("Изменить"); expect(phone.match(/is-full/g)).toHaveLength(3);
-    expect(render({ match: match.view(1), seat: 1, onAction() {} })).not.toContain("is-full");
+describe("reveal", () => {
+  it("opens beats one by one, whenever a screen joins", () => {
+    const top = schedule("lively", { mode: "pick", ordered: true, pick: 3, items: 6, seats: 2 }).beats;
+    expect([...stageAt(top, 1).places]).toEqual(["0:2"]); expect([...stageAt(top, 5).places]).toEqual(["0:2", "1:2", "0:1", "1:1", "0:0"]); expect(stageAt(top, top.length)).toMatchObject({ verdict: true, seat: null });
+    const best = schedule("lively", { mode: "pick", ordered: false, pick: 1, items: 6, seats: 2 }).beats, first = best.findIndex((x) => x.kind === "seat");
+    expect(stageAt(best, first)).toMatchObject({ seat: 0, beam: 1, open: [] }); expect(stageAt(best, first + 1)).toMatchObject({ seat: 0, beam: null, open: [0] });
+    const sort = schedule("lively", { mode: "sort", ordered: false, pick: 1, items: 2, seats: 2 }).beats; expect(stageAt(sort, 4)).toMatchObject({ item: 0, open: [0, 1], verdict: true }); expect(stageAt(sort, 5)).toMatchObject({ item: 1, open: [], verdict: false });
   });
-  it("previews own categories with invented people only", () => {
-    const secret = structuredClone(config); secret.rules.blocks[0]!.items.forEach((c, i) => { c.name = `Секрет ${i}`; c.title = "Тайна"; });
-    for (const moment of ["start", "end"] as const) { const svg = render({ config: secret, match: sortingClient.previewMatch(secret, moment, 3), staticRender: true }); expect(svg).toMatch(/^<svg/); expect(svg).toContain("Marry"); expect(svg).not.toMatch(/Секрет|Тайна/); }
+});
+
+describe("host", () => {
+  const base = { rounds: ["done", "open", "open"], round: 2, totalRounds: 3, undo: null, phase: "choose" } as unknown as SortingView, now = { paused: false, canPause: true, finished: false, canPlayAgain: false };
+  const ids = (view: Partial<SortingView>, state = {}) => hostActions({ ...base, ...view }, { ...now, ...state }).map((a) => a.id);
+  it("offers what the moment allows and puts the likely step first", () => {
+    expect(ids({})).toEqual(["close", "back", "pause", "skip"]); expect(ids({ round: 1, rounds: ["open", "open", "open"] })).toEqual(["close", "pause", "skip"]);
+    expect(ids({ phase: "countdown" })).toEqual(["reopen", "pause"]); expect(ids({ phase: "reveal" })).toEqual(["next", "pause", "again", "skip"]);
+    expect(ids({ phase: "review" })).toEqual(["next", "replay", "pause", "again", "skip"]); expect(ids({ phase: "finale" }, { canPause: false })).toEqual(["back", "playAgain", "finish"]);
+    expect(ids({}, { paused: true })).toEqual(["pause"]); expect(ids({ phase: "finale" }, { finished: true, canPlayAgain: true })).toEqual(["playAgain"]); expect(ids({ phase: "finale" }, { finished: true })).toEqual([]);
+    for (const phase of ["choose", "reveal", "review", "finale"] as const) for (const a of hostActions({ ...base, phase }, now)) expect(Boolean(a.hold)).toBe(["skip", "again", "playAgain", "finish"].includes(a.id));
+  });
+  it("names the round that comes next, over the played ones", () => {
+    expect(nextRound({ ...base, rounds: ["done", "done", "open"], round: 1, phase: "review" })).toBe(3); expect(nextRound({ ...base, rounds: ["done", "skipped", "done"], round: 3, phase: "review" })).toBe(0);
+  });
+  it("undoes the freshest thing with the arrow", () => {
+    const undo = { text: "", until: 100 }; expect(backCommand({ ...base, phase: "countdown", undo }, 50)).toBe("reopen"); expect(backCommand({ ...base, undo }, 50)).toBe("undo"); expect(backCommand({ ...base, undo }, 150)).toBe("back");
+    expect(backCommand({ ...base, round: 1 }, 0)).toBeNull(); expect(backCommand({ ...base, phase: "review" }, 0)).toBeNull(); expect(backCommand({ ...base, phase: "finale" }, 0)).toBe("back");
+  });
+});
+
+describe("boards", () => {
+  const { Board } = sortingClient, menu: StageMenu = { openLobby() {}, openInformation() {}, togglePause() {}, busy: false };
+  const render = (config: Doc, props: Partial<BoardProps> & Pick<BoardProps, "match">) => renderToStaticMarkup(<Board config={config} seat={null} assetUrl={(id) => `/files/assets/${id}`} stage connected playerNames={["Аня", "Боря", "Вера"]} stageMenu={menu} {...props} />);
+  const open = (config: Doc, shared = true, seats = 3) => { const match = Match.start({ game: sorting, config, seats, seed: 2, startedAt: 0 }); match.dispatchControl("system", { type: "screen", shared, online: true }, 0); return match; };
+  const viewOf = (match: Match, seat: number | null = null) => match.view(seat).game as SortingView;
+  const choose = (match: Match, seat: number, at = 1) => { const v = viewOf(match, seat), ids = v.items.map((i) => i.id), b = v.block;
+    expect(match.dispatch(seat, b.mode === "sort" ? { type: "sort", round: v.round, placements: ids.map((item, i) => ({ item, category: b.categories[i % b.categories.length]!.id })) } : b.mode === "pick" ? { type: "pick", round: v.round, order: Array.from({ length: b.pick }, (_, i) => ids[(i + seat) % ids.length]!), ready: true } : { type: "line", round: v.round, line: seat, ready: true }, at).ok).toBe(true); };
+  it("tells the TV who is ready and never what was chosen", () => {
+    const config = doc(), match = open(config), waiting = render(config, { match: match.view(null), controlRole: "host" });
+    choose(match, 0);
+    const html = render(config, { match: match.view(null), controlRole: "host" });
+    expect(html.match(/is-ready/g)).toHaveLength(1); expect(html).toContain("Закрыть выбор"); expect(waiting).not.toContain("is-ready");
+    expect(render(config, { match: match.view(null) })).not.toContain("Закрыть выбор");
+    const phone = render(config, { match: match.view(0), seat: 0, onAction() {} });
+    expect(phone).toContain("Изменить"); expect(phone.match(/is-full/g)).toHaveLength(3); expect(phone).not.toContain("Закрыть выбор");
+    expect(render(config, { match: match.view(1), seat: 1, onAction() {} })).not.toContain("is-full");
+  });
+  it("draws every phase of every kind for one, three and eight players", () => {
+    for (const id of ["kiss-marry-kill", "best-of-six", "top-five", "one-line", "save-two", "tier-list"]) for (const seats of [1, 3, 8]) {
+      const config = doc(id); config.rules.players = seats; const playerNames = Array.from({ length: seats }, (_, i) => `Игрок с именем ${i}`), match = open(config, true, seats);
+      const both = () => { const tv = render(config, { match: match.view(null), controlRole: "host", playerNames }), phone = render(config, { match: match.view(0), seat: 0, onAction() {}, playerNames }); expect(tv).toContain("srt-tv"); expect(phone).toContain("srt-hand"); return tv + phone; };
+      both(); for (let s = 0; s < seats - (seats > 1 ? 1 : 0); s++) choose(match, s); if (seats > 1) match.dispatchControl("host", { type: "close", step: viewOf(match).step }, 2);
+      both(); match.advance(2 + COUNTDOWN_MS); expect(viewOf(match).phase).toBe("reveal"); expect(both()).toContain("Смотрите на экран");
+      match.advance(100_000); expect(viewOf(match).phase).toBe("review"); both();
+      // The last player never chose: every table has to say so and not break.
+      for (let i = 2, at = 100_000 + NEXT_GUARD_MS; viewOf(match).phase !== "finale"; i++) { const v = viewOf(match); match.dispatchControl("host", { type: v.phase === "review" ? "next" : "skip", step: v.step }, at += 700); }
+      expect(both()).toContain("Итоги вечера");
+    }
+  });
+  it("opens the reveal on phones only without a shared screen, and gives the host the wheel there", () => {
+    const config = doc("best-of-six"), match = open(config, false); [0, 1, 2].forEach((s) => choose(match, s)); match.advance(1 + COUNTDOWN_MS);
+    const host = render(config, { match: match.view(0), seat: 0, onAction() {}, controlRole: "host" }); expect(host).toContain("k-best"); expect(host).toContain("Сразу к итогу"); expect(host).toContain("Пропустить раунд");
+    expect(render(config, { match: match.view(1), seat: 1, onAction() {} })).not.toContain("Сразу к итогу");
+  });
+  it("keeps the menu and every hidden control away from a plain board", () => {
+    const config = doc(), match = open(config); expect(render(config, { match: match.view(null), stageMenu: undefined })).not.toContain("g-tab"); expect(render(config, { match: match.view(0), seat: 0, stageMenu: undefined })).not.toContain("k-sheet");
+  });
+  it("previews every block with invented cards only", () => {
+    const secret = doc("evening"); for (const b of secret.rules.blocks) { b.items.forEach((c, i) => { c.name = `Секрет ${i}`; c.title = "Тайна"; }); b.questions.forEach((q) => { q.title = "Секретный вопрос"; }); }
+    const svgs = [...(["start", "end"] as const).map((m) => sortingClient.previewMatch(secret, m, 3)), ...secret.rules.blocks.map((b) => sortingClient.previewTarget!(secret, { kind: "round", id: b.id }, 3))].map((match) => render(secret, { match, staticRender: true }));
+    for (const svg of svgs) { expect(svg).toMatch(/^<svg/); expect(svg).not.toMatch(/Секрет|Тайна|NaN|undefined/); }
+    expect(svgs[0]).toContain("Marry"); expect(() => sortingClient.previewTarget!(secret, { kind: "round", id: "nope" }, 1)).toThrow();
+    // Lobby pages preview the public copy: no cards, no questions, only what kind they are.
+    const shown = structuredClone(secret); shown.rules = sorting.presentRules!(shown.rules) as SortingRules; expect(render(shown, { match: sortingClient.previewMatch(shown, "start", 1), staticRender: true })).toMatch(/^<svg/);
+  });
+  it.each(LOOKS)("%s previews every preset for 1–8 seats", (look) => {
+    for (const preset of sorting.presets) for (const players of [1, 3, 8]) { const config = doc(preset.id); (config.visual as { look: string }).look = look; config.rules.players = players; for (const moment of ["start", "end"] as const) expect(render(config, { match: sortingClient.previewMatch(config, moment, 1), staticRender: true })).not.toMatch(/NaN|undefined/); }
   });
   it("shows a work whole and by its full name", () => {
-    const shows = presetDocument(sorting, sorting.presets.find((p) => p.id === "anime-tier-list")!) as ConfigDocument<SortingRules>;
-    const match = Match.start({ game: sorting, config: shows, seats: 2, seed: 2, startedAt: 0 }), { items } = match.view(null).game as SortingView;
-    const tv = render({ config: shows, match: match.view(null) }), phone = render({ config: shows, match: match.view(0), seat: 0, onAction() {} });
+    const shows = doc("anime-tier-list"), match = open(shows, true, 2), { items } = viewOf(match);
+    const tv = render(shows, { match: match.view(null) }), phone = render(shows, { match: match.view(0), seat: 0, onAction() {} });
     for (const html of [tv, phone]) { expect(html.match(/srt-portrait is-poster/g)).toHaveLength(3); expect(html.match(/srt-whole/g)).toHaveLength(3); }
     expect(phone).toContain(`«${items[0]!.name}»: выберите категорию`);
-    const svg = render({ config: shows, match: sortingClient.previewMatch(shows, "end", 3), staticRender: true }); expect(svg).toContain("Название 1 из 3"); expect(svg).not.toContain("Персонаж");
+    const svg = render(shows, { match: sortingClient.previewMatch(shows, "end", 3), staticRender: true }); expect(svg).toContain("Название 1 из 3"); expect(svg).not.toContain("Персонаж");
   });
-  it("keeps fast taps while earlier answers arrive", () => {
-    const tap = (item: string, category: string) => ({ item, category, single: true });
-    const list = [tap("a", "x"), tap("b", "y")]; expect(overlay({ a: null, b: null, c: null }, list)).toEqual({ a: "x", b: "y", c: null });
-    expect(unconfirmed({ a: "x", b: null, c: null }, list)).toEqual([list[1]]); expect(unconfirmed({ a: null, b: null, c: null }, list)).toEqual(list);
-    // Two answers at once: the second tap took the place of the first.
-    expect(unconfirmed({ a: null, b: "x", c: null }, [tap("a", "x"), tap("b", "x")])).toEqual([]);
-  });
-  it("sends players to the shared screen for the finale only when there is one", () => {
-    const finish = (hostSeat: number | null) => {
-      const match = Match.start({ game: sorting, config, seats: 2, seed: 2, startedAt: 0 }); let at = 0;
-      match.dispatchControl("system", { type: "host-seat", seat: hostSeat }, 0);
-      for (let v = match.view(null).game as SortingView; v.phase !== "finished"; v = match.view(null).game as SortingView) {
-        at += 60_000; match.advance(at);
-        const res = match.dispatchControl("host", v.phase === "choose" ? { type: "close", round: v.round } : { type: "next", round: v.round, phase: "review" }, at);
-        expect(res.ok).toBe(true); match.advance(at += 60_000);
-      }
-      const { finishedAt } = match.view(0).game as SortingView;
-      return render({ match: match.view(0), seat: 0, clockOffset: finishedAt! + 500 - Date.now() });
-    };
-    expect(finish(null)).toContain("Любимцы — на экране"); expect(finish(0)).not.toContain("на экране"); expect(finish(0)).toContain("srt-plan-tall");
-  });
-  it("mirrors the server rule for a one-seat category", () => {
-    expect(placeLocally({ a: "kiss", b: null }, "b", "kiss", true)).toEqual({ a: null, b: "kiss" }); expect(placeLocally({ a: "kiss", b: null }, "b", "kiss", false)).toEqual({ a: "kiss", b: "kiss" });
+  it("has nine posters for a preview of a grid", () => {
+    const config = doc("one-line"), b = config.rules.blocks[0] as Extract<Block, { mode: "line" }>; b.items = demoPosters(); b.questions = []; b.rounds = 1; delete (b as { poolSize?: number }).poolSize;
+    expect(validateConfig(createCatalog([sorting]), config).ok).toBe(true); expect(demoCharacters().length).toBeGreaterThanOrEqual(10); expect(LINES).toHaveLength(8);
   });
 });

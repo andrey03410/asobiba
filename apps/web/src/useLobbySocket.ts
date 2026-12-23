@@ -189,9 +189,16 @@ export function useLobbySocket(
       else reconnectNow();
     };
     document.addEventListener("visibilitychange", onVisible);
+    // A page left for another one may stay alive in the back-forward cache with its socket open:
+    // the server would keep waiting for a player who is gone.
+    const onLeave = () => socketRef.current?.close();
+    window.addEventListener("pagehide", onLeave);
+    window.addEventListener("pageshow", onVisible);
 
     return () => {
       stopped = true;
+      window.removeEventListener("pagehide", onLeave);
+      window.removeEventListener("pageshow", onVisible);
       window.removeEventListener("online", reconnectNow);
       document.removeEventListener("visibilitychange", onVisible);
       window.clearTimeout(reconnectTimer);

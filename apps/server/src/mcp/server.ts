@@ -142,7 +142,7 @@ export function createMcpServer(user: UserDto, s: Services): McpServer {
     "config_preview",
     {
       title: "Превью картинкой",
-      description: "PNG поля без анимаций. Для Quizor target {kind: question|round|intro, id} выбирает вопрос, табло или заставку. start — стартовая позиция, end — пример случайной партии. На большой карте вычисления ограничены: partial=true означает промежуточную позицию, phase показывает состояние.",
+      description: "PNG поля без анимаций. Для Quizor target {kind: question|round|intro, id} выбирает вопрос, табло или заставку; для Раскладки {kind: round, id: id блока} показывает раскрытие этого блока. start — стартовая позиция, end — пример случайной партии. На большой карте вычисления ограничены: partial=true означает промежуточную позицию, phase показывает состояние.",
       inputSchema: {
         ...referenceFields,
         moment: z.enum(["start", "end"]).optional().describe("По умолчанию end"),
@@ -303,18 +303,18 @@ export function createMcpServer(user: UserDto, s: Services): McpServer {
     "lobby_create",
     {
       title: "Создать лобби",
-      description: "Передайте ровно один источник: свой configId или весь config. Имя по умолчанию берётся из title документа. Если человек поручил роль в партии, передайте agent и после выдачи ссылки вызовите agent_attach. Владелец токена — хозяин и первый игрок.",
-      inputSchema: { name: z.string().max(60).optional().describe("Имя лобби, по умолчанию title документа"), configId: z.string().min(1).max(80).optional(), config: configArg.optional(), agent: agentAssignment.optional(), player: botOptions.optional().describe("Зарезервировать отдельное место для ИИ-игрока") },
+      description: "Передайте ровно один источник: свой configId или весь config. Имя по умолчанию берётся из title документа. Если человек поручил роль в партии, передайте agent и после выдачи ссылки вызовите agent_attach. Владелец токена — хозяин и первый игрок. В играх для общего экрана (Раскладка) он сразу общий экран и места не занимает; hostRole меняет это.",
+      inputSchema: { name: z.string().max(60).optional().describe("Имя лобби, по умолчанию title документа"), configId: z.string().min(1).max(80).optional(), config: configArg.optional(), agent: agentAssignment.optional(), player: botOptions.optional().describe("Зарезервировать отдельное место для ИИ-игрока"), hostRole: z.enum(["player", "spectator"]).optional().describe("Где хозяин: player — за столом, spectator — вне мест, его окно общий экран. Обычно не нужно") },
     },
-    ({ name, configId, config, agent, player }) =>
+    ({ name, configId, config, agent, player, hostRole }) =>
       run(async () => {
-        const req = {name, configId, config, agent};
+        const req = {name, configId, config, agent, hostRole};
         if (player) {
           const {lobby, inviteUrl} = await s.lobbies.createWithBot(user, req, player);
           return json({lobby:lobbyResult(lobby), inviteUrl});
         }
         const lobby = await s.lobbies.create(user, req, true);
-        return json({ lobby: { id: lobby.id, url: lobby.url, name: lobby.name, status: lobby.status, seats: lobby.seats, configTitle: lobby.config.title, summary: lobby.information.summary, agent: lobby.agent } });
+        return json({ lobby: { id: lobby.id, url: lobby.url, name: lobby.name, status: lobby.status, seats: lobby.seats, configTitle: lobby.config.title, summary: lobby.information.summary, agent: lobby.agent, hostRole: lobby.members.find((m) => m.userId === user.id)?.role } });
       }),
   );
 

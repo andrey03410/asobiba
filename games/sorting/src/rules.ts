@@ -13,7 +13,7 @@ export const DEMO_PORTRAITS = [
   "akari", "ren", "yuzuru", "mio", "sora", "haru", "nana", "kai", "toma", "rin", "leo", "shin",
 ] as const;
 export type DemoPortrait = (typeof DEMO_PORTRAITS)[number];
-export const DEMO_POSTERS = ["tide", "beacon", "midnight", "orbit", "teahouse", "clockbirds"] as const;
+export const DEMO_POSTERS = ["tide", "beacon", "midnight", "orbit", "teahouse", "clockbirds", "lanterns", "glacier", "octopus", "northline"] as const;
 export type DemoPoster = (typeof DEMO_POSTERS)[number];
 
 export const portraitSchema = z.union([
@@ -52,23 +52,60 @@ export function contentsOf(items: readonly { kind: Item["kind"] }[]): "character
   return posters === 0 ? "characters" : posters === items.length ? "posters" : "mixed";
 }
 
-export const blockSchema = z.strictObject({
+/** A round of its own: what is asked and, if it matters, exactly which cards lie on the table. */
+export const questionSchema = z.strictObject({
+  title: z.string().trim().min(1).max(60).meta({ description: "Вопрос раунда: Кого взять капитаном?" }),
+  items: z.array(id).max(10).optional().meta({ description: "Точный набор карточек из пула блока. Без него набор случайный. В line порядок — это клетки сетки слева направо, сверху вниз" }),
+});
+export type Question = z.output<typeof questionSchema>;
+
+const common = {
   id,
-  title: z.string().trim().min(1).max(40).meta({ description: "Крупный заголовок на экране: Kiss / Marry / Kill" }),
+  title: z.string().trim().min(1).max(40).meta({ description: "Крупный заголовок на экране: Kiss / Marry / Kill. Виден до игры" }),
+  rounds: z.int().min(1).max(40).default(5),
+  questions: z.array(questionSchema).max(40).default([]).meta({ description: "Свои вопросы первых раундов по порядку, остальные спрашивают title блока. До раунда скрыты, как и карточки" }),
+  items: z.array(itemSchema).max(400).default([]).meta({ description: "Пул блока. Случайные наборы собираются при старте, без повторов" }),
+  poolSize: z.int().min(0).max(400).optional().meta({ description: "Размер пула; вычисляется сам" }),
+  contents: z.enum(["characters", "posters", "mixed"]).optional().meta({ description: "Что в пуле; вычисляется само" }),
+};
+const sortSchema = z.strictObject({
+  mode: z.literal("sort").meta({ description: "Разложить каждую карточку по категориям" }),
+  ...common,
   categories: z.array(categorySchema).min(2).max(10),
   ordered: z.boolean().default(false).meta({ description: "Категории идут от лучшей к худшей: в финале строится общий тир-лист" }),
   perRound: z.int().min(1).max(6).default(3).meta({ description: "Сколько карточек в раунде" }),
-  rounds: z.int().min(1).max(40).default(5),
-  items: z.array(itemSchema).max(400).default([]).meta({ description: "Пул блока. Наборы собираются случайно при старте, без повторов" }),
-  poolSize: z.int().min(0).max(400).optional().meta({ description: "Размер пула; вычисляется сам" }),
-  contents: z.enum(["characters", "posters", "mixed"]).optional().meta({ description: "Что в пуле; вычисляется само" }),
-}).transform((block) => ({ ...block, poolSize: block.poolSize ?? block.items.length, contents: contentsOf(block.items) ?? block.contents ?? "characters" as const }));
+});
+const pickSchema = z.strictObject({
+  mode: z.literal("pick").meta({ description: "Выбрать несколько карточек из показанных: лучшего, топ, кого спасти" }),
+  ...common,
+  perRound: z.int().min(2).max(10).default(6).meta({ description: "Сколько карточек показать" }),
+  pick: z.int().min(1).max(5).default(1).meta({ description: "Сколько выбрать: 1 — лучший, 5 — топ-5" }),
+  ordered: z.boolean().default(false).meta({ description: "true — места по порядку с очками, false — просто выбранные" }),
+});
+const lineSchema = z.strictObject({
+  mode: z.literal("line").meta({ description: "Забрать ряд, столбец или диагональ сетки 3×3, остальные шесть теряются" }),
+  ...common,
+});
+
+export const blockSchema = z.discriminatedUnion("mode", [sortSchema, pickSchema, lineSchema])
+  .transform((block) => ({ ...block, poolSize: block.poolSize ?? block.items.length, contents: contentsOf(block.items) ?? block.contents ?? "characters" as const }));
 export type Block = z.output<typeof blockSchema>;
+export type Mode = Block["mode"];
+export type SortBlock = Extract<Block, { mode: "sort" }>;
+export const GRID = 9;
+/** Cards on the table in one round. */
+export const cardsOf = (block: Block) => block.mode === "line" ? GRID : block.perRound;
+
+/** Cards the pool must hold: every exact set names its own, random rounds never repeat a card. */
+export function neededCards(block: Block): number {
+  const exact = block.questions.slice(0, block.rounds).filter((q) => q.items);
+  return new Set(exact.flatMap((q) => q.items!)).size + (block.rounds - exact.length) * cardsOf(block);
+}
 
 export const MAX_ROUNDS = 60;
 export const rulesSchema = z.strictObject({
   players: z.int().min(1).max(8).default(3).meta({ description: "Сколько мест за столом. Начать можно и неполным составом" }),
-  blocks: z.array(blockSchema).min(1).max(6).meta({ description: "Блоки идут подряд: сначала KMK, потом Smash/Pass" }),
+  blocks: z.array(blockSchema).min(1).max(6).meta({ description: "Блоки идут подряд: сначала KMK, потом топ-5, в конце линия" }),
   choiceSeconds: z.int().min(0).max(600).default(0)
     .refine((v) => v === 0 || v >= 10, { error: "Минимум 10 секунд, либо 0 без таймера" })
     .meta({ description: "Сколько секунд на выбор. 0 — ждём всех, кто на связи" }),
@@ -79,13 +116,14 @@ export const rulesSchema = z.strictObject({
   if (rules.blocks.reduce((sum, b) => sum + b.rounds, 0) > MAX_ROUNDS) fail(["blocks"], `Не больше ${MAX_ROUNDS} раундов на партию`);
   rules.blocks.forEach((block, i) => {
     const at = (...path: (string | number)[]) => ["blocks", i, ...path];
-    if (new Set(block.categories.map((c) => c.id)).size !== block.categories.length) fail(at("categories"), "Идентификаторы категорий не должны повторяться");
-    if (new Set(block.categories.map((c) => c.label.toLowerCase())).size !== block.categories.length) fail(at("categories"), "Названия категорий не должны повторяться");
-    if (block.categories.every((c) => c.capacity === "one") && block.perRound > block.categories.length)
-      fail(at("perRound"), "Карточек больше, чем мест: у всех категорий capacity one");
+    if (block.mode === "sort") {
+      if (new Set(block.categories.map((c) => c.id)).size !== block.categories.length) fail(at("categories"), "Идентификаторы категорий не должны повторяться");
+      if (new Set(block.categories.map((c) => c.label.toLowerCase())).size !== block.categories.length) fail(at("categories"), "Названия категорий не должны повторяться");
+      if (block.categories.every((c) => c.capacity === "one") && block.perRound > block.categories.length)
+        fail(at("perRound"), "Карточек больше, чем мест: у всех категорий capacity one");
+    }
+    if (block.mode === "pick" && block.pick >= block.perRound) fail(at("pick"), "Выбирать нужно меньше, чем показано: иначе выбора нет");
     if (block.poolSize !== block.items.length) fail(at("poolSize"), "Размер пула должен совпадать с числом карточек");
-    if (block.items.length < block.rounds * block.perRound)
-      fail(at("items"), `Нужно ${block.rounds * block.perRound} карточек: раунды × карточек в раунде. Сейчас ${block.items.length}`);
     const names = new Set<string>(), ids = new Set<string>();
     block.items.forEach((c, j) => {
       const key = `${c.title.toLowerCase()}\u0000${c.name.toLowerCase()}`;
@@ -93,11 +131,24 @@ export const rulesSchema = z.strictObject({
       if (names.has(key)) fail(at("items", j, "name"), "Эта карточка уже есть в блоке");
       ids.add(c.id); names.add(key);
     });
+    if (block.questions.length > block.rounds) fail(at("questions"), `Вопросов ${block.questions.length}, а раундов ${block.rounds}`);
+    // The number of the question is enough: its cards are part of the surprise.
+    let broken = false;
+    block.questions.forEach((q, j) => {
+      if (!q.items) return;
+      const bad = q.items.length !== cardsOf(block) ? `Нужно ровно ${cardsOf(block)} карточек, сейчас ${q.items.length}`
+        : new Set(q.items).size !== q.items.length ? "Карточка не должна повторяться в одном раунде"
+        : q.items.some((x) => !ids.has(x)) ? "Есть id, которого нет в items блока" : null;
+      if (bad) { broken = true; fail(at("questions", j, "items"), bad); }
+    });
+    if (!broken && block.items.length < neededCards(block))
+      fail(at("items"), `Нужно ${neededCards(block)} карточек: раунды × карточек в раунде, точные наборы считаются отдельно. Сейчас ${block.items.length}`);
   });
 });
 export type SortingRules = z.output<typeof rulesSchema>;
 
-export const LOOKS = ["holo", "manga", "sakura"] as const;
+export const LOOKS = ["holo", "manga", "sakura", "arcade", "matsuri"] as const;
+export const LOOK_TITLES = { holo: "Голограмма", manga: "Манга", sakura: "Сакура", arcade: "Аркада", matsuri: "Мацури" } as const;
 export type LookId = (typeof LOOKS)[number];
 export const visualSchema = z.strictObject({
   look: z.enum(LOOKS).default("holo").meta({ description: "Облик целиком: палитра, шрифты, фон, карточки, движение, телефон" }),
@@ -109,16 +160,23 @@ export type SortingVisual = z.output<typeof visualSchema>;
 export function checkRules(rules: SortingRules): ConfigIssue[] {
   const issues: ConfigIssue[] = [];
   rules.blocks.forEach((block, i) => {
-    if (block.categories.some((c) => c.tone === "love")) block.items.forEach((c, j) => {
-      if (c.kind === "character" && !c.adult) issues.push({ path: `blocks[${i}].items[${j}].adult`, code: "adult_required",
-        message: "В блоке есть романтическая категория (тон love): нужны только взрослые персонажи", hint: "Проверьте возраст по сюжету и поставьте adult: true или замените персонажа" });
-    });
-    const tones = block.categories.map((c) => c.tone);
-    if (new Set(tones).size !== tones.length) issues.push({ path: `blocks[${i}].categories`, code: "same_tone", severity: "warning",
-      message: "У нескольких категорий один тон: на экране они будут одного цвета", hint: `Тоны: ${TONES.join(", ")}` });
+    if (block.mode === "sort") {
+      if (block.categories.some((c) => c.tone === "love")) block.items.forEach((c, j) => {
+        if (c.kind === "character" && !c.adult) issues.push({ path: `blocks[${i}].items[${j}].adult`, code: "adult_required",
+          message: "В блоке есть романтическая категория (тон love): нужны только взрослые персонажи", hint: "Проверьте возраст по сюжету и поставьте adult: true или замените персонажа" });
+      });
+      const tones = block.categories.map((c) => c.tone);
+      if (new Set(tones).size !== tones.length) issues.push({ path: `blocks[${i}].categories`, code: "same_tone", severity: "warning",
+        message: "У нескольких категорий один тон: на экране они будут одного цвета", hint: `Тоны: ${TONES.join(", ")}` });
+    }
     if (block.title.length > 28) issues.push({ path: `blocks[${i}].title`, code: "long_title", severity: "warning", message: "Длинный заголовок уменьшится на экране", hint: "До 28 символов" });
-    const long = block.items.filter((c) => c.name.length > (c.kind === "poster" ? 45 : 26)).length;
-    if (long) issues.push({ path: `blocks[${i}].items`, code: "long_name", severity: "warning", message: `Длинных имён и названий: ${long}. С дивана их трудно прочитать`, hint: "Имя до 26 символов, название до 45" });
+    block.questions.forEach((q, j) => {
+      if (q.title.length > 36) issues.push({ path: `blocks[${i}].questions[${j}].title`, code: "long_title", severity: "warning", message: "Длинный вопрос займёт две строки", hint: "До 36 символов" });
+    });
+    // Up to three cards lie large, a grid of nine or ten has small captions.
+    const room = cardsOf(block) > 6 ? { character: 22, poster: 28 } : { character: 26, poster: 45 };
+    const long = block.items.filter((c) => c.name.length > room[c.kind]).length;
+    if (long) issues.push({ path: `blocks[${i}].items`, code: "long_name", severity: "warning", message: `Длинных имён и названий: ${long}. С дивана их трудно прочитать`, hint: `Имя до ${room.character} символов, название до ${room.poster}` });
   });
   return issues;
 }

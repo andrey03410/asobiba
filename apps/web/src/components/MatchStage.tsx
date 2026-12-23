@@ -1,5 +1,5 @@
 import type { LobbyAgentCommand, LobbyDto } from "@asobiba/api";
-import { type ConfigDocument, INTERMISSION_MS, type MatchView, type RoundResult, type Seat, type StageFullscreen } from "@asobiba/sdk";
+import { type ConfigDocument, INTERMISSION_MS, type MatchView, type RoundResult, type Seat, type StageFullscreen, type StageMenu } from "@asobiba/sdk";
 import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { assetUrl } from "../api";
 import type { WebGameClient } from "../games";
@@ -29,6 +29,8 @@ interface Props {
   /** Lobby panel content: players, link, host actions, rules. */
   drawer: ReactNode;
   information?: ReactNode;
+  /** The press that started the match also asked for the whole screen. */
+  enterFullscreen?: boolean;
 }
 
 interface HudSnapshot {
@@ -98,12 +100,13 @@ function FullscreenIcon({ active }: { active: boolean }) {
  * The match stage: once a match is on, the lobby steps aside and the board takes
  * the whole window. A slim bar keeps the turn, the clock and the way back.
  */
-export function MatchStage({ lobby, match, config, client, mySeat, seatName, clockOffset, online, onAction, onControl, controlRole, onPauseChange, onAgentAction, onPlayAgain, onLeave, busy, drawer, information }: Props) {
+export function MatchStage({ lobby, match, config, client, mySeat, seatName, clockOffset, online, onAction, onControl, controlRole, onPauseChange, onAgentAction, onPlayAgain, onLeave, busy, drawer, information, enterFullscreen = false }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const fullscreen = useFullscreen(rootRef);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [informationOpen, setInformationOpen] = useState(false);
   const boardHud = client.stageHud === 'board';
+  const ownHud = client.stageHud === "own";
   const boardResult = client.stageResult === "board";
   const [resultHidden, setResultHidden] = useState(false);
   // While the board holds (a wheel still spinning), the HUD shows the match as it
@@ -143,6 +146,11 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
     };
   }, []);
 
+  // The press is still fresh enough for the browser. A refusal leaves the button in place.
+  useEffect(() => {
+    if (enterFullscreen && !document.fullscreenElement) void rootRef.current?.requestFullscreen?.().catch(() => {});
+  }, [enterFullscreen]);
+
   useEffect(() => {
     if (match.phase !== "finished") setResultHidden(false);
   }, [match.phase]);
@@ -175,11 +183,20 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
 
   const playerNames = Array.from({ length: match.seats }, (_, seat) => seatName(seat));
   const { SeatIcon } = client;
+  const finished = shown.phase === "finished";
+  const canPause = !finished && (!needsPresenter || humanPresenter !== undefined);
+  const stageMenu: StageMenu | undefined = ownHud ? {
+    openLobby: () => (finished ? onLeave() : setDrawerOpen(true)),
+    openInformation: () => setInformationOpen(true),
+    togglePause: onPauseChange && canPause ? () => onPauseChange(!paused) : undefined,
+    playAgain: match.phase === "finished" ? onPlayAgain : undefined,
+    busy,
+  } : undefined;
   const resultSummary = result ? client.resultSummary?.(match, config) : undefined;
 
   return (
-    <div className={`stage${fullscreen.active ? " is-fullscreen" : ""}${boardHud ? ' has-board-hud' : ''}`} ref={rootRef} data-game={lobby.gameId}>
-      <header className="stage-bar">
+    <div className={`stage${fullscreen.active ? " is-fullscreen" : ""}${boardHud ? ' has-board-hud' : ''}${ownHud ? " has-own-hud" : ""}`} ref={rootRef} data-game={lobby.gameId}>
+      {!ownHud && <header className="stage-bar">
         <button type="button" className="stage-btn stage-lobby" onClick={() => (shown.phase === "finished" ? onLeave() : setDrawerOpen(true))} title={shown.phase === "finished" ? "Вернуться в лобби" : "Игроки, ссылка и правила"}>
           <span aria-hidden="true">{shown.phase === "finished" ? "←" : "☰"}</span>
           <span className="stage-btn-text">Лобби</span>
@@ -229,17 +246,17 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
             </button>
           )}
         </div>
-      </header>
+      </header>}
       <AgentParticipation lobby={lobby} compact />
 
       <main className="stage-body">
         <ErrorBoundary resetKey={match}>
-          <div className={`stage-board${mySeat === null ? " is-spectator" : ""}`} inert={paused}>
-            <client.Board lobbyId={lobby.id} match={match} config={config} seat={mySeat} assetUrl={assetUrl} onAction={paused ? undefined : onAction} onControl={paused ? undefined : onControl} controlRole={controlRole} connected={online} playerNames={playerNames} clockOffset={gameClockOffset} stage fullscreen={fullscreen} onHold={onHold} />
+          <div className={`stage-board${mySeat === null ? " is-spectator" : ""}`} inert={paused && !ownHud}>
+            <client.Board lobbyId={lobby.id} match={match} config={config} seat={mySeat} assetUrl={assetUrl} onAction={paused ? undefined : onAction} onControl={paused ? undefined : onControl} controlRole={controlRole} connected={online} playerNames={playerNames} clockOffset={gameClockOffset} stage fullscreen={fullscreen} onHold={onHold} stageMenu={stageMenu} />
           </div>
         </ErrorBoundary>
 
-        {paused && (
+        {paused && !ownHud && (
           <div className="stage-pause">
             <section className="card stage-pause-card" aria-label="Пауза">
               <div role="status">

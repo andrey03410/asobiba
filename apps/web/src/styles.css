@@ -1136,6 +1136,11 @@ textarea:focus {
   background: var(--surface-2);
   min-height: 42px;
 }
+.screen-role { display: flex; align-items: flex-start; gap: 22px; margin-bottom: 20px; }
+.screen-role > svg { flex: none; color: var(--accent); }
+.screen-role h2 { margin: 0; font-size: 1.25rem; }
+.screen-role p { margin: 6px 0 14px; max-width: 64ch; }
+@media (max-width: 560px) { .screen-role > svg { display: none; } }
 .member-free {
   background: transparent;
   border: 1px dashed var(--line-strong);

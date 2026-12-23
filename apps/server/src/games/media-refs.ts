@@ -40,7 +40,7 @@ export function sortingMediaRefs(view: unknown) {
     ...(shown.finale?.blocks ?? []).flatMap((block) => [
       ...block.leaders.flatMap((leader) => leader.items),
       ...(block.tiers ?? []).flatMap((tier) => tier.items),
-      ...(block.contested ? [block.contested.item] : []),
+      ...(block.contested?.item ? [block.contested.item] : []),
     ]),
   ];
   return collectAssetRefs({ visual: { images: people.map((person) => person.image) } });

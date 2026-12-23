@@ -16,10 +16,21 @@ import { MatchStage } from "../components/MatchStage";
 import { SessionActions } from "../components/SessionActions";
 import { StatusBadge } from "../components/StatusBadge";
 import { GameInformation } from "../components/GameInformation";
-import { gameClient, type WebGameClient } from "../games";
+import { catalog, gameClient, type WebGameClient } from "../games";
 import { useToast } from "../toast";
 import { useLobbySocket } from "../useLobbySocket";
 import { plural, useTitle } from "../util";
+
+/** The host outside the seats of such a game is the one screen for everybody. */
+const hasSharedScreen = (lobby: LobbyDto) => Boolean(catalog.get(lobby.gameId)?.sharedScreen);
+
+function ScreenIcon({ size }: { size: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 4.500h18v12H3zM8 20h8" />
+    </svg>
+  );
+}
 
 function byJoin(a: LobbyMemberDto, b: LobbyMemberDto) {
   return a.joinedAt.localeCompare(b.joinedAt);
@@ -39,8 +50,10 @@ function MemberList({
   const players = lobby.members
     .filter((m) => m.role === "player")
     .sort((a, b) => (a.seat ?? 99) - (b.seat ?? 99) || byJoin(a, b));
+  const isScreen = (m: LobbyMemberDto) => hasSharedScreen(lobby) && m.role === "spectator" && m.userId === lobby.host.id;
+  const screen = lobby.members.find(isScreen);
   const spectators = lobby.members
-    .filter((m) => m.role === "spectator")
+    .filter((m) => m.role === "spectator" && !isScreen(m))
     .sort(byJoin);
   const presenter = lobby.members.find((m) => m.role === "presenter");
   const free = Math.max(0, lobby.seats - players.length);
@@ -101,6 +114,20 @@ function MemberList({
           </li>
         ))}
       </ul>
+      {screen && (
+        <>
+          <h3>Общий экран</h3>
+          <ul className="member-list">
+            <li className="member">
+              <span className="member-order" aria-hidden="true">
+                <ScreenIcon size={17} />
+              </span>
+              <span className="member-login">{screen.login}</span>
+              {marks(screen)}
+            </li>
+          </ul>
+        </>
+      )}
       {spectators.length > 0 && (
         <>
           <h3>
@@ -140,6 +167,7 @@ export function LobbyPage() {
   const [busy, setBusy] = useState(false);
   // The stage hides the lobby while a match runs; after it ends, people go back on their own.
   const [leftStage, setLeftStage] = useState(false);
+  const [wantsFullscreen, setWantsFullscreen] = useState(false);
 
   useTitle(lobby?.name ?? "Лобби");
 
@@ -259,6 +287,8 @@ export function LobbyPage() {
   const canStart =
     isHost && open && players >= lobby.minPlayers && !missingPresenter && !reserved;
   const missing = Math.max(0, lobby.minPlayers - players);
+  const sharedScreen = hasSharedScreen(lobby);
+  const isScreen = isHost && sharedScreen && me?.role === "spectator";
   const link = lobby.url || window.location.href;
   const canDisconnectAgent = isHost && lobby.agent && lobby.status !== "closed" &&
     (open || !aiPresenter || aiPresenter.status === "connected");
@@ -356,7 +386,7 @@ export function LobbyPage() {
               </button>
             </>
           )}
-          {me?.role === "spectator" && open && players < lobby.seats && (
+          {me?.role === "spectator" && !isScreen && open && players < lobby.seats && (
             <button
               type="button"
               className="btn btn-primary"
@@ -368,7 +398,7 @@ export function LobbyPage() {
               Стать игроком
             </button>
           )}
-          {me?.role === "player" && open && (isHost || lobby.gameId === "quizor") && (
+          {me?.role === "player" && open && ((isHost && !sharedScreen) || lobby.gameId === "quizor") && (
             <button
               type="button"
               className="btn"
@@ -391,9 +421,12 @@ export function LobbyPage() {
                     ? presenterHint
                     : `Нужно ещё ${missing} ${plural(missing, ["игрок", "игрока", "игроков"])}`
               }
-              onClick={() => run(() => api.startLobby(lobby.id))}
+              onClick={() => {
+                setWantsFullscreen(isScreen);
+                void run(() => api.startLobby(lobby.id));
+              }}
             >
-              {lobby.status === "finished" ? "Сыграть ещё" : "Начать"}
+              {isScreen ? "Начать во весь экран" : lobby.status === "finished" ? "Сыграть ещё" : "Начать"}
             </button>
           )}
           {me && !isHost && lobby.status !== "closed" && (
@@ -497,7 +530,11 @@ export function LobbyPage() {
             ? () => void run(() => api.startLobby(lobby.id))
             : undefined
         }
-        onLeave={() => setLeftStage(true)}
+        onLeave={() => {
+          setWantsFullscreen(false);
+          setLeftStage(true);
+        }}
+        enterFullscreen={wantsFullscreen}
         busy={busy}
         information={<GameInformation information={lobby.information} />}
         drawer={
@@ -547,6 +584,29 @@ export function LobbyPage() {
         <div className="notice">
           Хозяин закрыл это лобби. Партии здесь больше не будет.
         </div>
+      )}
+
+      {isHost && sharedScreen && open && (
+        <section className="card screen-role">
+          <ScreenIcon size={64} />
+          <div>
+            <h2>{isScreen ? "Это окно — общий экран" : "Вы играете с этого устройства"}</h2>
+            <p className="muted">
+              {isScreen
+                ? "Раскрытие идёт здесь, телефоны ждут. Управление спрятано: клавиша M или кнопка в правом нижнем углу, когда двигается мышь."
+                : "Раунд ждёт и вашего выбора, раскрытие идёт у каждого. Если играете с телефонов, сделайте это окно общим экраном."}
+            </p>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || (isScreen && players >= lobby.seats)}
+              title={isScreen && players >= lobby.seats ? "Все места заняты" : undefined}
+              onClick={() => run(() => api.joinLobby(lobby.id, isScreen ? "player" : "spectator"))}
+            >
+              {isScreen ? "Играть с этого аккаунта" : "Сделать общим экраном"}
+            </button>
+          </div>
+        </section>
       )}
 
       <div className="lobby-grid-layout">

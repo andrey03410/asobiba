@@ -1,6 +1,6 @@
-/** The root colour douga paints under every video. The live background of a look must show instead. */
-export const DOUGA_ROOT_COLOR = "#080c14";
-const rgb = [1, 3, 5].map((i) => parseInt(DOUGA_ROOT_COLOR.slice(i, i + 2), 16)).join(", ");
+import { LOOKS_CSS } from "./css-looks";
+import { MENU_CSS } from "./css-menu";
+import { ROUNDS_CSS } from "./css-rounds";
 
 const face = (family: string, file: string, weight: number) => `@font-face{font-family:"${family}";src:url("/fonts/sorting/${file}.woff2") format("woff2");font-weight:${weight};font-style:normal;font-display:swap}`;
 
@@ -8,6 +8,8 @@ export const SORTING_CSS = `
 ${face("Douga Rubik", "rubik-700", 700)}
 ${face("Douga Oswald", "oswald-700", 700)}
 ${face("Douga Cormorant Garamond", "cormorant-garamond-700", 700)}
+${face("Handjet", "handjet-600", 700)}
+${face("Dela Gothic One", "dela-gothic-one", 700)}
 ${face("Douga Manrope", "manrope-500", 500)}
 ${face("Douga Manrope", "manrope-700", 700)}
 .srt{position:relative;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;isolation:isolate;background:var(--bg);color:var(--ink);font-family:"Douga Manrope",system-ui,sans-serif;font-weight:500;line-height:1.3;text-align:left}
@@ -18,8 +20,7 @@ ${face("Douga Manrope", "manrope-700", 700)}
 .srt button:disabled{cursor:default}
 .srt button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 .srt-screen{min-height:320px}
-.srt [data-douga-interactive] [style*="rgb(${rgb})"]{background:transparent!important}
-.srt-fit,.srt-plan,.srt-backdrop{position:absolute;inset:0}
+.srt-fit,.srt-backdrop{position:absolute;inset:0}
 .srt-backdrop{z-index:-1;overflow:hidden;pointer-events:none}
 .srt-own-bg{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.28}
 .srt-canvas{position:absolute;left:50%;top:50%;transform-origin:50% 50%}
@@ -30,7 +31,7 @@ ${face("Douga Manrope", "manrope-700", 700)}
 
 /* Head */
 .srt-head{display:flex;align-items:center;gap:32px;height:56px;flex:none}
-.srt-head h1{font-size:calc(40px*var(--size));line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;max-width:560px}
+.srt-head h1{font-size:calc(40px*var(--size));line-height:1.35;white-space:nowrap;flex:0 0 auto}
 .srt-legend{min-width:0;display:flex;gap:8px 20px;flex-wrap:wrap;max-height:56px;overflow:hidden;font-weight:700;font-size:19px}
 .srt-legend:has(:nth-child(6)){font-size:14px;line-height:18px;gap:1px 14px}
 .srt-legend li{display:flex;align-items:center;gap:7px;color:var(--tone)}
@@ -95,8 +96,10 @@ ${face("Douga Manrope", "manrope-700", 700)}
 .srt-countdown b{font-size:360px;line-height:1;color:var(--accent);font-variant-numeric:lining-nums;animation:srt-count .9s cubic-bezier(.2,.8,.3,1) both}
 .srt-manga .srt-countdown b{-webkit-text-stroke:10px var(--line);paint-order:stroke fill}
 
+.srt-nothing{margin:auto;font-size:26px;text-align:center;color:var(--muted)}
+
 /* Buttons */
-.srt-controls{position:absolute;right:56px;bottom:30px;display:flex;align-items:center;gap:18px}
+.srt-controls{position:absolute;right:56px;bottom:36px;display:flex;align-items:center;gap:18px}
 .srt-hint{font-size:21px;color:var(--muted)}
 .srt-main{min-height:60px;padding:0 40px;border:0;background:var(--accent)}
 .srt .srt-main{font-size:calc(26px*var(--size));color:var(--on-accent);font-family:var(--head),"Douga Manrope",sans-serif;font-weight:700}
@@ -187,10 +190,10 @@ ${face("Douga Manrope", "manrope-700", 700)}
 .srt-hand{position:relative;width:100%;height:100%;max-width:560px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:12px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 .srt-phone-head{flex:none}
 .srt-phone-head p{display:flex;justify-content:space-between;font-size:15px;font-weight:700;color:var(--muted)}
-.srt-phone-head h1{font-size:calc(28px*var(--size));line-height:1.15;overflow-wrap:anywhere}
-.srt-picks{flex:1 1 210px;min-height:170px;max-height:300px;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px;padding-top:8px}
+.srt-phone-head h1{font-size:calc(28px*var(--size));line-height:1.15;overflow-wrap:anywhere}.srt-phone-head h1.is-long{font-size:calc(20px*var(--size))}
+.srt-picks{flex:1 1 210px;min-height:170px;max-height:300px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-top:8px}
 .srt-picks[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
-.srt-picks:is([data-count="5"],[data-count="6"]){grid-template-columns:repeat(3,minmax(0,1fr));flex-basis:380px;min-height:380px;max-height:460px}
+.srt-picks:is([data-count="5"],[data-count="6"]){grid-template-columns:repeat(3,minmax(0,1fr));flex-basis:380px;min-height:280px;max-height:460px}
 .srt-picks[data-count="1"]{grid-template-columns:minmax(0,240px);justify-content:center;flex-basis:280px;max-height:380px}
 .srt-picks[data-count="2"]{grid-template-columns:repeat(2,minmax(0,180px));justify-content:center}
 .srt-pick{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:0;border:0;background:none;text-align:center;transition:transform .22s ease,opacity .2s}
@@ -228,15 +231,12 @@ ${face("Douga Manrope", "manrope-700", 700)}
 .srt.srt-phone .srt-main{flex:none;min-height:56px;font-size:calc(22px*var(--size));width:100%}
 .srt-phone .srt-undo{background:var(--panel)}
 .srt.srt-phone .srt-undo:not(:disabled){color:var(--ink);box-shadow:inset 0 0 0 2px var(--accent)}
-.srt-host{flex:none;display:flex;justify-content:center}
 .srt-wait{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;font-size:17px}
 .srt-wait h1{font-size:calc(32px*var(--size));line-height:1.15}
 .srt-wait p{color:var(--muted);max-width:30ch}
 .srt-digit{font-size:180px;line-height:1;color:var(--accent);font-variant-numeric:lining-nums;animation:srt-count .9s cubic-bezier(.2,.8,.3,1) both}
 .srt-tv-icon{width:120px;fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 .srt-tv-icon circle{animation:srt-beat 1.6s ease-in-out infinite;transform-origin:48px 31px}
-.srt-hand.srt-phase-reveal{max-width:none}
-.srt-plan-tall{position:relative;flex:1;min-height:0}
 .srt-scroll{flex:1 0 auto}
 .srt-phone .srt-area{position:static}
 .srt-phone .srt-by-player th,.srt-phone .srt-by-player td{padding:8px 6px;font-size:14px;vertical-align:middle}
@@ -302,4 +302,4 @@ ${face("Douga Manrope", "manrope-700", 700)}
 @keyframes srt-speed{to{transform:rotate(1.6deg)}}
 @keyframes srt-petal{to{transform:translate(-22vw,118vh) rotate(420deg)}}
 @media (prefers-reduced-motion:reduce){.srt *,.srt *::before,.srt *::after{animation:none!important;transition:none!important}.srt-petal{top:20%!important;opacity:.5}.srt-holo .srt-portrait-in::after{display:none}}
-`;
+${ROUNDS_CSS}${LOOKS_CSS}${MENU_CSS}`;

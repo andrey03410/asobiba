@@ -2,109 +2,105 @@ import type { BoardProps } from "@asobiba/sdk";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { SortingView } from "../game";
 import type { SortingRules } from "../rules";
-import { itemMs, NEXT_GUARD_MS } from "../timing";
+import { clock, gameNow, seconds, useNow, useReveal } from "./clock";
+import { backCommand, useHost } from "./host";
 import { LOOK } from "./looks";
-import { Backdrop, CategoryIcon, itemNoun, parseVisual, PortraitCard, Root, toneOf, useNow, useReducedMotion } from "./parts";
-import { FinaleView, ResultTable } from "./Results";
-import { FrameBox, preloadEngine, RevealPlayer } from "./RevealPlayer";
+import { SideMenu, UndoToast } from "./Menu";
+import { Backdrop, CategoryIcon, parseVisual, Root, toneOf, useAwake, useReducedMotion } from "./parts";
+import { FinaleView } from "./Results";
+import { RevealBody, revealTitle, reviewTitle, TvChoose, TvReview } from "./rounds";
+import { playBeats } from "./sound";
 
-const MUTE_KEY = "asobiba:sorting-muted";
-/** One host command per screen: a double press sends nothing twice. */
-export function useHostControl(view: SortingView, connected: boolean, onControl: BoardProps["onControl"], isHost: boolean, clockOffset: number) {
-  const stamp = `${view.round}:${view.phase}`, sent = useRef("");
-  const [pending, setPending] = useState(false);
-  useEffect(() => { sent.current = ""; setPending(false); }, [stamp, connected]);
-  const send = useCallback((action: unknown) => {
-    if (!isHost || !connected || !onControl || sent.current === stamp) return;
-    sent.current = stamp; setPending(true); onControl(action);
-    // The server may refuse a press that came too early: allow another one.
-    window.setTimeout(() => { if (sent.current === stamp) { sent.current = ""; setPending(false); } }, 900);
-  }, [stamp, connected, onControl, isHost]);
-  const next = useCallback(() => {
-    // The second half of a double press: the table has only just appeared.
-    if (view.phase === "review" && Date.now() + clockOffset < (view.reviewStartedAt ?? 0) + NEXT_GUARD_MS + 100) return;
-    if (view.phase === "reveal" || view.phase === "review") send({ type: "next", round: view.round, phase: view.phase });
-  }, [send, view.phase, view.round, view.reviewStartedAt, clockOffset]);
-  const close = useCallback(() => { if (view.phase === "choose") send({ type: "close", round: view.round }); }, [send, view.phase, view.round]);
-  return { next, close, pending };
-}
-/** One phase of one match: a rematch on the same board starts clean. */
-export const stampOf = (view: SortingView) => `${view.startedAt}:${view.round}:${view.phase}`;
-export const seconds = (until: number, now: number) => Math.max(0, Math.ceil((until - now) / 1000));
-export const clock = (left: number) => `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+const MUTE_KEY = "asobiba:sorting-muted", IDLE_MS = 2500;
+/** One phase of one match: a rematch or a second look on the same board starts clean. */
+export const stampOf = (view: SortingView) => `${view.startedAt}:${view.step}`;
+/** A headline is one line: a long question gets smaller letters. */
+const headline = (text: string, look: keyof typeof LOOK, width: number) => Math.min(40 * LOOK[look].size, width / (text.length * (LOOK[look].em + .02)));
 
-export function Screen({ match, config, assetUrl, onControl, controlRole, playerNames, clockOffset = 0, connected = true }: BoardProps) {
+export function Screen(props: BoardProps) {
+  const { match, config, assetUrl, playerNames, clockOffset = 0, connected = true, fullscreen, stageMenu } = props;
   const view = match.game as SortingView, visual = parseVisual(config.visual), look = LOOK[visual.look], { tempo } = config.rules as SortingRules;
-  const names = view.players.map((p) => playerNames?.[p.seat] ?? `Игрок ${p.seat + 1}`);
-  const reduced = useReducedMotion(), isHost = controlRole === "host";
+  const names = view.players.map((p) => playerNames?.[p.seat] ?? `Игрок ${p.seat + 1}`), host = useHost(props), { isHost, command, run, paused } = host;
+  const reduced = useReducedMotion(), root = useRef<HTMLElement>(null);
   const [muted, setMuted] = useState(() => { try { return window.localStorage.getItem(MUTE_KEY) === "1"; } catch { return false; } });
-  const [failed, setFailed] = useState("");
-  const [finaleMs, setFinaleMs] = useState<number | null>(null);
-  const ticking = view.phase === "countdown" || view.phase === "reveal" || view.choiceEndsAt !== null || view.phase === "finished";
-  const now = useNow(clockOffset, ticking);
-  const { next, close, pending } = useHostControl(view, connected, onControl, isHost, clockOffset);
-  useEffect(preloadEngine, []);
+  const [menu, setMenu] = useState(false), [awake, setAwake] = useState(false), [tab, setTab] = useState(0), [scale, setScale] = useState(1);
+  const now = useNow(match, clockOffset, view.phase === "countdown" || view.choiceEndsAt !== null || view.undo !== null);
+  const { stage, beats } = useReveal(match, tempo, clockOffset), blocks = view.finale?.blocks.length ?? 0;
+  useAwake(match.phase !== "finished");
+  const openMenu = useCallback((open: boolean) => { if (stageMenu) setMenu(open); }, [stageMenu]);
+
   useEffect(() => {
-    if (!isHost) return;
     const press = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest("button, a, input, textarea, select, [contenteditable], [role=dialog]") || document.querySelector("dialog[open], .stage-drawer")) return;
-      event.preventDefault(); next();
+      if (target?.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open], .stage-drawer")) return;
+      if (event.code === "KeyM") openMenu(!menu);
+      else if (event.code === "Escape" && menu) setMenu(false);
+      else if (event.code === "KeyP" && isHost && (paused || view.phase !== "finale")) run("pause");
+      else if (event.code === "ArrowLeft" && isHost && !paused) { const back = backCommand(view, gameNow(match, clockOffset)); if (back) command(back); }
+      else if (event.code === "Space" && !target?.closest("button, a")) {
+        // Space turns what is over; it never closes a choice.
+        if (view.phase === "finale" && blocks > 1) setTab((i) => (i + 1) % blocks);
+        else if (isHost && !paused && (view.phase === "reveal" || view.phase === "review")) command("next");
+        else return;
+        event.preventDefault(); setMenu(false);
+      }
     };
     document.addEventListener("keydown", press);
     return () => document.removeEventListener("keydown", press);
-  }, [isHost, next]);
+  }, [menu, openMenu, isHost, paused, run, command, view, blocks, match, clockOffset]);
   // A clicked button keeps the focus, and Space would press it again instead of turning the table.
   useEffect(() => {
-    if (!isHost) return;
     const release = (event: MouseEvent) => {
       const button = event.detail > 0 ? (event.target as Element | null)?.closest<HTMLElement>("button") : null;
-      if (button && button === document.activeElement && !button.closest("dialog, [role=dialog], .stage-drawer")) button.blur();
+      if (button && button === document.activeElement && root.current?.contains(button)) button.blur();
     };
     document.addEventListener("click", release);
     return () => document.removeEventListener("click", release);
-  }, [isHost]);
-  const stamp = stampOf(view), paused = Boolean(match.pause);
-  const onFail = useCallback(() => setFailed(stamp), [stamp]);
-  const broken = failed === stamp;
+  }, []);
+  // The handle and the pointer show up only while the mouse moves.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let timer = 0;
+    const move = () => { setAwake(true); window.clearTimeout(timer); timer = window.setTimeout(() => setAwake(false), IDLE_MS); };
+    const size = new ResizeObserver(([entry]) => { const { width, height } = entry!.contentRect; if (width && height) setScale(Math.min(width / 1280, height / 720)); });
+    el.addEventListener("pointermove", move); el.addEventListener("pointerdown", move); size.observe(el);
+    return () => { window.clearTimeout(timer); el.removeEventListener("pointermove", move); el.removeEventListener("pointerdown", move); size.disconnect(); };
+  }, []);
+  const { step, revealStartedAt } = view, audible = visual.sound && !muted && !paused && view.phase === "reveal" && view.table !== null;
+  useEffect(() => {
+    if (audible && revealStartedAt !== null) return playBeats(look, beats, gameNow(match, clockOffset) - revealStartedAt);
+    // Starts once per reveal and once after each pause; the clock is read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audible, step, look, beats]);
   const toggleSound = () => { const value = !muted; setMuted(value); try { window.localStorage.setItem(MUTE_KEY, value ? "1" : "0"); } catch { /* A private window forgets it. */ } };
 
-  const revealing = view.phase === "reveal" && view.table !== null && !broken;
-  // An old finale is not replayed: whoever opens the lobby later reads the results at once.
-  const opening = view.phase === "finished" && view.finale !== null && !broken && !reduced && view.finishedAt !== null && now - view.finishedAt < (finaleMs ?? 6000);
-  const index = view.revealStartedAt === null ? 0 : Math.min(view.items.length - 1, Math.max(0, Math.floor((now - view.revealStartedAt) / itemMs(tempo, names.length))));
-  const spelled = view.block.categories.every((c) => view.block.title.toLowerCase().includes(c.label.toLowerCase()));
-  const title = view.phase === "reveal" && !broken ? "Кто куда положил" : view.phase === "review" || broken ? "Обсуждаем" : view.phase === "finished" ? "Итоги вечера" : view.block.title;
-  const counter = view.phase === "reveal" && !broken ? `${itemNoun(view.items)} ${index + 1} из ${view.items.length}` : view.phase === "finished" ? "" : `Раунд ${view.round} из ${view.totalRounds}`;
-
-  return <Root look={visual.look} className="srt-screen" label="Общий экран игры">
+  const round = { view, names, look: visual.look, assetUrl }, counter = `Раунд ${view.round} из ${view.totalRounds}`, choosing = view.phase === "choose" || view.phase === "countdown";
+  const categories = view.block.mode === "sort" ? view.block.categories : [], legend = choosing && categories.length > 0 && !categories.every((c) => view.title.toLowerCase().includes(c.label.toLowerCase()));
+  const [title, right] = view.phase === "reveal" ? revealTitle(view, stage) : view.phase === "finale" ? ["Итоги вечера", ""] : [choosing ? view.title : reviewTitle(view), counter];
+  // Controls keep a readable size in a small window; there the menu covers the picture instead of moving it.
+  const unit = Math.max(scale, .8), narrow = scale < .55;
+  return <Root ref={root} look={visual.look} label="Общий экран игры" className={["srt-screen", menu ? "has-menu" : "", awake ? "is-awake" : "", paused ? "is-paused" : "", narrow ? "is-narrow" : "", fullscreen?.active ? "is-full" : "", config && view.items.some((i) => i.kind === "poster") ? "has-posters" : ""].filter(Boolean).join(" ")}>
     <Backdrop look={visual.look} visual={visual} burst={view.phase === "reveal" || view.phase === "countdown"} assetUrl={assetUrl} />
-    {revealing && view.revealStartedAt !== null && <div className="srt-plan" aria-hidden="true"><RevealPlayer key={stamp} visual={visual} tempo={tempo} frame="wide" reduced={reduced} names={names} assetUrl={assetUrl} startedAt={view.revealStartedAt} clockOffset={clockOffset} muted={muted} paused={paused}
-      content={{ kind: "reveal", block: view.block, items: view.items, table: view.table! }} onFail={onFail} /></div>}
-    {opening && <div className="srt-plan" aria-hidden="true"><RevealPlayer key={stamp} visual={visual} tempo={tempo} frame="wide" reduced={reduced} names={names} assetUrl={assetUrl} startedAt={view.finishedAt!} clockOffset={clockOffset} muted={muted} paused={paused}
-      content={{ kind: "finale", blocks: view.finale!.blocks }} onDuration={setFinaleMs} onFail={onFail} /></div>}
-    <FrameBox width={1280} height={720}>
-      <div className={`srt-tv srt-phase-${view.phase}`} key={view.phase === "choose" || view.phase === "countdown" ? `${view.round}:choose` : stamp}>
-        {!opening && <header className="srt-head"><h1>{title}</h1>{view.phase === "choose" && !spelled && <ul className="srt-legend">{view.block.categories.map((c) => <li key={c.id} style={toneOf(look, c)}><CategoryIcon category={c} size={20} assetUrl={assetUrl} />{c.label}</li>)}</ul>}
-          <div className="srt-count">{view.choiceEndsAt !== null && <span className="srt-clock" role="timer">{clock(seconds(view.choiceEndsAt, now))}</span>}<span>{counter}</span></div></header>}
-        {(view.phase === "choose" || view.phase === "countdown") && <>
-          <div className="srt-cards" data-count={view.items.length}>{view.items.map((item, i) => <article key={item.id} className={`srt-card${item.title ? "" : " is-bare"}`} style={{ "--i": i } as CSSProperties}>
-            <PortraitCard item={item} look={visual.look} assetUrl={assetUrl} index={i} /><h2>{item.name}</h2>{item.title && <p>{item.title}</p>}</article>)}</div>
-          <div className="srt-bottom"><ul className={`srt-ready${names.length > 5 ? " srt-many" : ""}`} aria-label="Кто готов">{view.players.map((p) => <li key={p.seat} className={p.ready ? "is-ready" : p.online ? undefined : "is-away"}>
-            {p.ready ? <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.500 4.500L19 7.500" /></svg> : p.online ? <svg aria-hidden="true" viewBox="0 0 24 24" className="srt-dots"><circle cx="5" cy="12" r="2.400" /><circle cx="12" cy="12" r="2.400" /><circle cx="19" cy="12" r="2.400" /></svg> : null}
-            <span>{names[p.seat]}</span><small>{p.ready ? "готов" : p.online ? "думает" : "не в сети"}</small></li>)}</ul></div>
-          {view.phase === "countdown" && view.countdownEndsAt !== null && <div className="srt-countdown" role="status"><b key={seconds(view.countdownEndsAt, now)}>{Math.max(1, seconds(view.countdownEndsAt, now))}</b></div>}
-        </>}
-        {(view.phase === "review" || (view.phase === "reveal" && broken)) && view.table && <div className="srt-area"><ResultTable block={view.block} items={view.items} table={view.table} names={names} look={visual.look} assetUrl={assetUrl} /></div>}
-        {view.phase === "finished" && !opening && view.finale && <div className="srt-area srt-area-tall"><FinaleView finale={view.finale} look={visual.look} assetUrl={assetUrl} names={names} /></div>}
-        {view.phase !== "finished" && <div className="srt-controls">
-          {visual.sound && (view.phase === "reveal" || view.phase === "review") && <button type="button" className="srt-quiet" onClick={toggleSound} aria-pressed={muted}>{muted ? "Включить звук" : "Без звука"}</button>}
-          {isHost && view.phase === "choose" && <button type="button" className="srt-quiet" disabled={!connected || pending} onClick={close}>Закрыть выбор</button>}
-          {isHost && view.phase === "reveal" && <button type="button" className="srt-quiet" disabled={!connected || pending} onClick={next}>Сразу к таблице</button>}
-          {isHost && view.phase === "review" && <><span className="srt-hint">или пробел</span><button type="button" className="srt-main" disabled={!connected || pending} onClick={next}>{view.round === view.totalRounds ? "К итогам" : "Дальше"}</button></>}
-        </div>}
+    <div className="srt-fit"><div className="srt-canvas" style={{ width: 1280, height: 720, transform: `translate(-50%, -50%) scale(${scale})` }}>
+      <div className={`srt-tv srt-phase-${view.phase}${reduced ? " is-still" : ""}`} key={choosing ? `${view.startedAt}:${view.round}:choose` : stampOf(view)}>
+        <header className="srt-head"><h1 style={{ fontSize: headline(title!, visual.look, legend ? 560 : right ? 760 : 1100) }}>{title}</h1>{legend && <ul className="srt-legend">{categories.map((c) => <li key={c.id} style={toneOf(look, c)}><CategoryIcon category={c} size={20} assetUrl={assetUrl} />{c.label}</li>)}</ul>}
+          <div className="srt-count">{view.choiceEndsAt !== null && <span className="srt-clock" role="timer">{clock(seconds(view.choiceEndsAt, now))}</span>}<span>{right}</span></div></header>
+        {choosing && <TvChoose {...round} />}
+        {view.phase === "countdown" && view.countdownEndsAt !== null && <div className="srt-countdown" role="status"><b key={seconds(view.countdownEndsAt, now)}>{Math.min(3, Math.max(1, seconds(view.countdownEndsAt, now)))}</b></div>}
+        {view.phase === "reveal" && view.table && <RevealBody {...round} stage={stage} />}
+        {view.phase === "review" && view.table && <TvReview {...round} />}
+        {view.phase === "finale" && view.finale && <div className="srt-area srt-area-tall"><FinaleView finale={view.finale} look={visual.look} assetUrl={assetUrl} names={names} index={Math.min(tab, Math.max(0, blocks - 1))} onIndex={setTab} /></div>}
+        {isHost && !paused && (view.phase === "review" || (view.phase === "finale" && blocks > 1)) && <div className="srt-controls"><span className="srt-hint g-next"><kbd>Пробел</kbd> дальше</span></div>}
       </div>
-    </FrameBox>
+    </div></div>
+    <div className="g-over" style={{ "--u": unit } as CSSProperties}>
+      {paused && <div className="g-pause" role="status"><b>Пауза</b>{host.actions.some((a) => a.id === "pause") && <span><kbd>P</kbd> продолжить</span>}</div>}
+      <UndoToast view={view} host={host} now={now} />
+      {!connected && <p className="g-offline" role="status">Связь прервана, переподключаемся…</p>}
+      {stageMenu && <><button type="button" className="g-tab" onClick={() => setMenu(true)}>Меню <kbd>M</kbd></button>
+        <SideMenu open={menu} view={view} host={host} muted={visual.sound ? muted : null} onMute={toggleSound} fullscreen={fullscreen} stageMenu={stageMenu} onClose={() => setMenu(false)} /></>}
+    </div>
   </Root>;
 }

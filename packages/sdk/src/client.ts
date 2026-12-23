@@ -47,6 +47,20 @@ export interface BoardProps {
    * Call with `false` when the animation is over and on unmount.
    */
   onHold?: (hold: boolean) => void;
+  /** What the stage bar offers, for boards with `stageHud: "own"`. */
+  stageMenu?: StageMenu;
+}
+
+/** Site panels and match commands. An absent command is not allowed to this viewer. */
+export interface StageMenu {
+  openLobby(): void;
+  openInformation(): void;
+  /** Host only, while the match can be paused. */
+  togglePause?: () => void;
+  /** Host only, after the match. */
+  playAgain?: () => void;
+  /** A command is on its way to the server. */
+  busy: boolean;
 }
 
 export interface StageFullscreen {
@@ -71,8 +85,12 @@ export interface PreviewTarget {
 
 export interface GameClient<Component = unknown, Icon = unknown> {
   gameId: string;
-  /** The board owns the turn indicator and timer on the stage. */
-  stageHud?: "board";
+  /**
+   * "board" — the board owns the turn indicator and timer, the stage keeps its bar.
+   * "own" — no bar and no pause card: the board draws everything and opens the site's
+   * panels through `BoardProps.stageMenu`.
+   */
+  stageHud?: "board" | "own";
   /** The board shows the outcome itself: no common result card on the stage. */
   stageResult?: "board";
   /** Public breakdown rendered in the common result card. */
