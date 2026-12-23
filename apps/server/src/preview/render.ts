@@ -20,7 +20,7 @@ const PREVIEW_WIDTH = 768;
 /** Two screens side by side need more pixels to stay readable. */
 const WIDE_PREVIEW_WIDTH = 1280;
 /** Preview text must not depend on the fonts installed on the server. */
-const sortingFonts = () => ["rubik-700", "oswald-700", "cormorant-garamond-700", "manrope-500", "manrope-700"]
+const sortingFonts = () => ["rubik-700", "oswald-700", "cormorant-garamond-700", "handjet-600", "dela-gothic-one", "manrope-500", "manrope-700"]
   .map((name) => fileURLToPath(new URL(`../../../../games/sorting/fonts/${name}.ttf`, import.meta.url)));
 
 /**

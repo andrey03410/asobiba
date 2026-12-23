@@ -1,9 +1,7 @@
-import type { Placement } from "../finale";
+import type { Placement } from "../choices";
 import type { Category } from "../rules";
 
-export type Frame = "wide" | "tall";
-/** Units of the plan; douga renders 1.5 px per unit. The stage layout uses the same units. */
-export const FRAME = { wide: { width: 1280, height: 720 }, tall: { width: 720, height: 1280 } } as const;
+/** Geometry of the static preview and what a reveal says out loud. */
 export interface Box { x: number; y: number; w: number; h: number }
 
 /** Best grid for n chips inside a lane: the widest readable chip wins. */
@@ -30,6 +28,7 @@ export const clip = (w: number, h: number, c: number) => `M${c} 0 L${w} 0 L${w} 
 /** What the table says about one card once every chip has landed. */
 export function verdict(item: string, table: Placement[], categories: Category[]): { text: string; category: Category | null } | null {
   const votes = table.map((p) => p[item]).filter((v): v is string => Boolean(v));
+  if (!votes.length) return { text: "Никто не успел", category: null };
   if (votes.length < 2) return null;
   const counts = categories.map((c) => ({ c, n: votes.filter((v) => v === c.id).length })).sort((a, b) => b.n - a.n);
   if (counts[0]!.n === votes.length) return { text: "Единогласно!", category: counts[0]!.c };

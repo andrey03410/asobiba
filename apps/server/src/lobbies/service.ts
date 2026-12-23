@@ -37,6 +37,8 @@ interface Room {
   playerIds: Set<string>;
   presence: Set<number> | null;
   presenterOnline: boolean | null;
+  /** Connection of the host whose window is the shared screen, as the match knows it. */
+  screenOnline: boolean | null;
   agent: LobbyAgent;
   bots: Map<string, BotConnection>;
   botLobbyState: unknown;
@@ -142,6 +144,7 @@ export class LobbyService {
       playerIds: new Set(lobby.members.filter(member => member.role === "player").map(member => member.userId)),
       presence: null,
       presenterOnline: null,
+      screenOnline: null,
       agent: new LobbyAgent(),
       bots: new Map(),
       botLobbyState: null,
@@ -339,12 +342,14 @@ export class LobbyService {
     }
     const source = req.configId === undefined ? { config: req.config } : { configId: req.configId };
     const config = await this.deps.configs.requireValid(user.id, source);
-    const { max } = this.seatsOf(config);
+    const { game, max } = this.seatsOf(config);
+    // The host of a shared-screen game shows it to everybody and takes no seat.
+    const hostRole = req.hostRole ?? (game.sharedScreen ? "spectator" : "player");
     if (req.agent) this.requireAgentRole(config, req.agent);
     const name = (req.name ?? "").trim().slice(0, 60) || config.title;
     const id = newId("lob", 10);
     const grant = await grantForUser(this.deps.db, user.id);
-    if (bot && max < 2) throw conflict("lobby_full", "Для хозяина и ИИ нужны два места");
+    if (bot && hostRole === "player" && max < 2) throw conflict("lobby_full", "Для хозяина и ИИ нужны два места");
     const botId = await this.deps.db.$transaction(async tx => {
       const limit = grant?.limits.lobbies;
       if (limit != null && await tx.lobby.count({where:{hostId:user.id,status:{not:"closed"}}}) >= limit)
@@ -352,7 +357,7 @@ export class LobbyService {
       await tx.lobby.create({ data: {
         id, name, gameId: config.game, config: config as unknown as Prisma.InputJsonValue, createdByAgent,
         ...(req.agent ? { agent: { ...req.agent } } : {}),
-        seats: max, hostId: user.id, members: { create: { userId: user.id, role: "player" } },
+        seats: max, hostId: user.id, members: { create: { userId: user.id, role: hostRole } },
       } });
       if (bot) return (await insertBot(tx, id, bot.options, { botInviteHash: sha256(bot.invite) })).userId;
     });
@@ -940,9 +945,9 @@ export class LobbyService {
         const result = match.dispatchControl("system", { type: "presenter-presence", online: true, requireAssignment: true }, now);
         if (!result.ok) throw conflict(result.error.code, result.error.message);
       }
-      if (game.needsHostSeat && match.currentPhase === "playing") {
-        const hostSeat = seatUsers.indexOf(row.hostId);
-        const result = match.dispatchControl("system", { type: "host-seat", seat: hostSeat < 0 ? null : hostSeat }, now);
+      const screenOnline = game.sharedScreen ? this.isConnected(room, row.hostId) : null;
+      if (screenOnline !== null && match.currentPhase === "playing") {
+        const result = match.dispatchControl("system", { type: "screen", shared: !seatUsers.includes(row.hostId), online: screenOnline }, now);
         if (!result.ok) throw conflict(result.error.code, result.error.message);
       }
       const matchId = newId("mat");
@@ -955,7 +960,7 @@ export class LobbyService {
         }),
         this.deps.db.lobby.update({ where: { id: lobbyId }, data: { status: "playing" } }),
       ]);
-      Object.assign(room, { match, matchId, seatUsers, seatNames, finishedSaved: false, hostId: row.hostId, presenterId: row.members.find(m => m.role === "presenter")?.userId ?? null, playerIds: new Set(players), presence: null, presenterOnline: aiPresenter ? true : null });
+      Object.assign(room, { match, matchId, seatUsers, seatNames, finishedSaved: false, hostId: row.hostId, presenterId: row.members.find(m => m.role === "presenter")?.userId ?? null, playerIds: new Set(players), presence: null, presenterOnline: aiPresenter ? true : null, screenOnline });
       room.agentCheckpointAt = aiPresenter ? match.checkpointAt : null;
       room.agent.resetComments();
       await this.syncPresence(room);
@@ -1038,6 +1043,10 @@ export class LobbyService {
     if (room.match && room.matchId) await this.deps.db.match.update({ where: { id: room.matchId }, data: { log: room.match.record().log as unknown as Prisma.InputJsonValue } });
   }
 
+  private isConnected(room: Room, userId: string): boolean {
+    return [...room.subscribers].some(sub => sub.userId === userId && !sub.closed?.());
+  }
+
   private async syncPresence(room: Room): Promise<void> {
     const match = room.match;
     if (!match?.game.applyControl || match.pause) return;
@@ -1063,6 +1072,11 @@ export class LobbyService {
       changed ||= result.ok;
     }
     room.presenterOnline = presenterOnline;
+    if (match.game.sharedScreen && room.screenOnline !== online.has(room.hostId)) {
+      const result = match.dispatchControl("system", { type: "screen", shared: !room.seatUsers.includes(room.hostId), online: online.has(room.hostId) }, this.deps.now());
+      changed ||= result.ok;
+      room.screenOnline = online.has(room.hostId);
+    }
     room.presence = seats;
     if (changed) { await this.saveLog(room); await this.afterMatchChange(room); this.publishMatch(room); }
   }

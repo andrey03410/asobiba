@@ -175,10 +175,11 @@ export interface GameDefinition<R = unknown, V = unknown, S = unknown, A = unkno
    */
   secretRules?: boolean;
   /**
-   * At match start the server sends the system control `{type:"host-seat", seat}`:
-   * the host's seat, or null when the host watches (a shared screen).
+   * The game is made for one screen for everybody: a new lobby keeps its host outside the
+   * seats. The match learns about that screen through the system control
+   * `{type:"screen", shared, online}`: at the start and when the host's connection changes.
    */
-  needsHostSeat?: boolean;
+  sharedScreen?: boolean;
 
   setup(ctx: SetupContext<R>): S;
   /** Initialize a new series round with any game-specific continuity. */

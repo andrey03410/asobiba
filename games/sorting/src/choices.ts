@@ -1,0 +1,63 @@
+import type { Block, Category } from "./rules";
+
+/** categoryId by card id; null — not placed. */
+export type Placement = Record<string, string | null>;
+/** One player's answer to one round. */
+export type Choice =
+  | { mode: "sort"; placement: Placement }
+  /** Card ids by place, the best first; null — an empty place. Without places the order means nothing. */
+  | { mode: "pick"; order: (string | null)[] }
+  /** Index in LINES. */
+  | { mode: "line"; line: number | null };
+
+/** Rows, columns, then the diagonals down and up. Cells of a 3×3 grid, left to right, top to bottom. */
+export const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [6, 4, 2]] as const;
+export const LINE_NAMES = ["верхний ряд", "средний ряд", "нижний ряд", "левый столбец", "средний столбец", "правый столбец", "диагональ вниз", "диагональ вверх"] as const;
+
+export function emptyChoice(block: Block, items: string[]): Choice {
+  if (block.mode === "sort") return { mode: "sort", placement: Object.fromEntries(items.map((id) => [id, null])) };
+  if (block.mode === "pick") return { mode: "pick", order: Array.from({ length: block.pick }, () => null) };
+  return { mode: "line", line: null };
+}
+export function isComplete(choice: Choice): boolean {
+  if (choice.mode === "sort") return Object.values(choice.placement).every((v) => v !== null);
+  if (choice.mode === "pick") return choice.order.every((v) => v !== null);
+  return choice.line !== null;
+}
+export const isEmpty = (choice: Choice) => choice.mode === "sort" ? Object.values(choice.placement).every((v) => v === null)
+  : choice.mode === "pick" ? choice.order.every((v) => v === null) : choice.line === null;
+
+/** A single-seat category keeps the newest card. */
+export function put(placement: Placement, item: string, category: string | null, categories: Pick<Category, "id" | "capacity">[]): Placement {
+  const next = { ...placement, [item]: category };
+  if (category !== null && categories.find((c) => c.id === category)?.capacity === "one")
+    for (const other of Object.keys(next)) if (other !== item && next[other] === category) next[other] = null;
+  return next;
+}
+
+/** Cards a player took: the picked ones or the three of the line. */
+export function taken(choice: Choice, items: string[]): string[] {
+  if (choice.mode === "pick") return choice.order.filter((id): id is string => id !== null);
+  if (choice.mode === "line") return choice.line === null ? [] : LINES[choice.line]!.map((i) => items[i]!);
+  return Object.keys(choice.placement).filter((id) => choice.placement[id] !== null);
+}
+
+export interface Votes { item: string; seats: number[] }
+/** Who took each card, in table order. */
+export const votesOf = (items: string[], table: Choice[]): Votes[] => {
+  const all = table.map((choice) => taken(choice, items));
+  return items.map((item) => ({ item, seats: all.flatMap((list, seat) => list.includes(item) ? [seat] : []) }));
+};
+/** Cards with the most votes. One vote each is no agreement, unless somebody played alone. */
+export function winnersOf(votes: Votes[], voters: number): string[] {
+  const most = Math.max(0, ...votes.map((v) => v.seats.length));
+  return most > 1 || (most === 1 && voters === 1) ? votes.filter((v) => v.seats.length === most).map((v) => v.item) : [];
+}
+export interface Scored { item: string; points: number; places: (number | null)[] }
+/** The common top: first place is worth `pick` points, the last one a single point. A tie goes to the better best place. */
+export function commonTop(items: string[], table: Choice[], pick: number): Scored[] {
+  return items.map((item) => {
+    const places = table.map((choice) => { const p = choice.mode === "pick" ? choice.order.indexOf(item) : -1; return p < 0 ? null : p; });
+    return { item, places, points: places.reduce<number>((sum, p) => sum + (p === null ? 0 : pick - p), 0) };
+  }).filter((r) => r.points > 0).sort((a, b) => b.points - a.points || Math.min(...a.places.map((p) => p ?? 99)) - Math.min(...b.places.map((p) => p ?? 99)));
+}

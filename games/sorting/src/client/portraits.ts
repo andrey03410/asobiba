@@ -15,6 +15,14 @@ const PALETTES: Record<LookId, Palette> = {
     a: { bg: "#f2b9c6", bg2: "#f8d3da", hair: "#8a3f58", hair2: "#6a2b43", cloth: "#fff6f4", acc: "#c23a68" },
     r: { bg: "#c9bfdc", bg2: "#ded6ea", hair: "#352f50", hair2: "#524a76", cloth: "#5d4a7a", acc: "#e6b34d" },
     y: { bg: "#f0d6b4", bg2: "#f8e7cf", hair: "#f3ecef", hair2: "#d3c2cc", cloth: "#7d3350", acc: "#8a6414" } },
+  arcade: { line: "#1b1b4b", lw: 4, skin: "#ffe3cf", shade: "#f2b99b", eye: "#1b1b4b", white: "#ffffff",
+    a: { bg: "#ffd43b", bg2: "#ffe583", hair: "#d11f3a", hair2: "#9c1230", cloth: "#ffffff", acc: "#1f55c4" },
+    r: { bg: "#7fcfff", bg2: "#b5e4ff", hair: "#1b1b4b", hair2: "#3a4478", cloth: "#1f55c4", acc: "#ffd43b" },
+    y: { bg: "#8fd48a", bg2: "#bdeab9", hair: "#fff3b8", hair2: "#e8c95a", cloth: "#17703a", acc: "#d11f3a" } },
+  matsuri: { line: "#2a0a14", lw: 0, skin: "#ffe2c4", shade: "#eeb286", eye: "#2a0a14", white: "#fff8ec",
+    a: { bg: "#8f2430", bg2: "#b93a35", hair: "#2a0a14", hair2: "#571a28", cloth: "#fff1dc", acc: "#ffc24a" },
+    r: { bg: "#3b2456", bg2: "#583a78", hair: "#ffc98a", hair2: "#d08a4a", cloth: "#1c1030", acc: "#ff7d5e" },
+    y: { bg: "#1f4a52", bg2: "#2f6b70", hair: "#f6ece6", hair2: "#cdb5ac", cloth: "#a5321f", acc: "#ffc24a" } },
 };
 
 /** Ink has no hue: people differ by tone. */
@@ -73,6 +81,10 @@ const POSTERS: Record<DemoPoster, { name: string[]; bg: string; mid: string; lig
   midnight: { name: ["КЛИНОК", "ПОЛУНОЧИ"], bg: "#14141c", mid: "#8d1f2d", light: "#f1f1f4", art: '<circle cx="150" cy="190" r="92" fill="#8d1f2d"/><path d="M236 84L96 300l-14-8L222 76z" fill="#f1f1f4"/><path d="M92 262l34 22-8 12-34-22z" fill="#d9a441"/>' },
   orbit: { name: ["ПИСЬМА", "С ОРБИТЫ"], bg: "#0f2f3f", mid: "#e07a4b", light: "#fdf3df", art: '<circle cx="150" cy="200" r="66" fill="#e07a4b"/><ellipse cx="150" cy="200" rx="122" ry="30" fill="none" stroke="#fdf3df" stroke-width="7" transform="rotate(-18 150 200)"/><path d="M212 112h48v32h-48zl24 18 24-18" fill="#fdf3df" stroke="#0f2f3f" stroke-width="4"/>' },
   teahouse: { name: ["ЧАЙНАЯ", "У МОСТА"], bg: "#33513a", mid: "#a9c18a", light: "#fbf4e2", art: '<path d="M20 310q130-120 260 0v20q-130-110-260 0z" fill="#7b2d26"/><path d="M84 190h132l24-34H60zM100 190v64h100v-64z" fill="#fbf4e2"/><path d="M130 130q-12-18 0-34M160 130q-12-18 0-34" fill="none" stroke="#a9c18a" stroke-width="7"/>' },
+  lanterns: { name: ["НОЧЬ", "ФОНАРЕЙ"], bg: "#3a1020", mid: "#c2412c", light: "#ffe6b0", art: '<path d="M0 90q150 70 300 0" fill="none" stroke="#ffe6b0" stroke-width="4"/><g fill="#ff9a4a"><ellipse cx="70" cy="170" rx="34" ry="44"/><ellipse cx="150" cy="215" rx="42" ry="54"/><ellipse cx="232" cy="168" rx="34" ry="44"/></g>' },
+  glacier: { name: ["ЛЕДНИК", "НОМЕР СЕМЬ"], bg: "#1b4b63", mid: "#7fc4d6", light: "#f3fbff", art: '<path d="M0 330L80 130l52 90 46-120 122 230z" fill="#f3fbff"/><path d="M80 130l-26 66 30 22zM178 100l-24 62 40 34z" fill="#a9dbe8"/>' },
+  octopus: { name: ["КАФЕ", "«ОСЬМИНОГ»"], bg: "#5b2a5e", mid: "#e2738f", light: "#fff0f2", art: '<circle cx="150" cy="170" r="72" fill="#e2738f"/><path d="M84 200q-30 90-54 80M120 236q-10 70-34 84M180 236q10 70 34 84M216 200q30 90 54 80" fill="none" stroke="#e2738f" stroke-width="24" stroke-linecap="round"/><circle cx="126" cy="166" r="11" fill="#fff0f2"/><circle cx="174" cy="166" r="11" fill="#fff0f2"/>' },
+  northline: { name: ["СЕВЕРНАЯ", "ЛИНИЯ"], bg: "#20303a", mid: "#52707c", light: "#ffd86b", art: '<path d="M96 330L142 90h16l46 240z" fill="#52707c"/><path d="M146 110h8v30h-8zM144 170h12v40h-12zM142 244h16v56h-16z" fill="#ffd86b"/><circle cx="222" cy="104" r="26" fill="#ffd86b"/>' },
   clockbirds: { name: ["САД", "МЕХАНИЧЕСКИХ", "ПТИЦ"], bg: "#7a4b22", mid: "#d99b45", light: "#fff3d6", art: '<circle cx="120" cy="220" r="56" fill="none" stroke="#fff3d6" stroke-width="16" stroke-dasharray="18 11"/><path d="M160 190q40-70 100-60-20 20-30 50-20 40-70 40zM250 132l28 4-22 14z" fill="#d99b45"/>' },
 };
 /** A 2:3 cover with a thin frame and lettering at both edges: any crop would be seen at once. */
