@@ -36,7 +36,7 @@ export function Screen(props: BoardProps) {
       if (target?.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open], .stage-drawer")) return;
       if (event.code === "KeyM") openMenu(!menu);
       else if (event.code === "Escape" && menu) setMenu(false);
-      else if (event.code === "KeyP" && isHost) run("pause");
+      else if (event.code === "KeyP" && isHost && (paused || view.phase !== "finale")) run("pause");
       else if (event.code === "ArrowLeft" && isHost && !paused) { const back = backCommand(view, gameNow(match, clockOffset)); if (back) command(back); }
       else if (event.code === "Space" && !target?.closest("button, a")) {
         // Space turns what is over; it never closes a choice.

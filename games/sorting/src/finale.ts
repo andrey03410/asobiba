@@ -1,4 +1,4 @@
-import { commonTop, taken, votesOf, winnersOf, type Choice } from "./choices";
+import { commonTop, isEmpty, taken, type Choice, votesOf, winnersOf } from "./choices";
 import type { Block, IconId, Item, Tone } from "./rules";
 
 export type PublicItem = Pick<Item, "id" | "kind" | "name" | "title" | "image">;
@@ -83,7 +83,7 @@ function pickFinale(block: Extract<Block, { mode: "pick" }>, rounds: PlayedRound
       return { index, round, strength: best?.points ?? 0, note: best ? pointsText(best.points) : "", items: best ? top.filter((t) => t.points === best.points && Math.min(...t.places.map((p) => p ?? 99)) === Math.min(...best.places.map((p) => p ?? 99))).map((t) => find(t.item)) : [],
         split: dispute(ids.map((id) => first.filter((x) => x === id).length)), answers: new Set(first).size };
     }
-    const votes = votesOf(ids, round.choices), most = Math.max(0, ...votes.map((v) => v.seats.length)), won = winnersOf(votes, round.choices.length);
+    const votes = votesOf(ids, round.choices), most = Math.max(0, ...votes.map((v) => v.seats.length)), won = winnersOf(votes, round.choices.filter((c) => !isEmpty(c)).length);
     return { index, round, strength: most, note: won.length ? votesText(most) : "", items: won.map(find), split: dispute(votes.map((v) => v.seats.length)), answers: votes.filter((v) => v.seats.length).length };
   });
   const shown = results.length > SHOWN_ROUNDS ? [...results].sort((a, b) => b.strength - a.strength || a.index - b.index).slice(0, SHOWN_ROUNDS).sort((a, b) => a.index - b.index) : results;

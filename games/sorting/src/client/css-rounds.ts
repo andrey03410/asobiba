@@ -250,6 +250,7 @@ export const ROUNDS_CSS = `
 .k-best[data-count="2"],.k-best[data-count="3"],.k-best[data-count="4"]{gap:56px}
 .k-best:is([data-count="2"],[data-count="3"],[data-count="4"]) .k-cand{width:220px}
 .k-best:is([data-count="2"],[data-count="3"],[data-count="4"]) .srt-portrait{width:200px;height:265px}
+.srt-tv .k-best[data-count="2"]{gap:220px}.srt-tv .k-best[data-count="2"] .k-votes{width:400px;margin-inline:-90px}
 .k-best.is-two{top:104px;bottom:auto;display:grid;grid-template-columns:repeat(5,196px);gap:14px 28px}
 .k-best.is-two .k-cand{position:relative;width:196px}
 .k-best.is-two .srt-portrait{width:142px;height:189px}
@@ -264,7 +265,8 @@ export const ROUNDS_CSS = `
 .k-best:not(.is-many,.is-crowd,.is-two) .k-votes:has(>:nth-child(3)){flex-flow:row wrap;justify-content:center;gap:6px}
 .srt-arcade .k-best:not(.is-many,.is-crowd,.is-two) .k-votes:has(>:nth-child(3)){gap:12px 14px}
 .k-best:not(.is-many,.is-crowd,.is-two) .k-votes:has(>:nth-child(3)) .k-chip{min-height:38px;font-size:18px;padding:0 12px;max-width:120px}
-.k-verdict{white-space:nowrap}
+.k-verdict{white-space:nowrap}.srt-tv .k-verdict>span{max-width:1090px;overflow:hidden;text-overflow:ellipsis;padding:6px}.srt.srt-screen .k-verdict.is-long{font-size:calc(30px*var(--size))}
+.srt-tv .k-best:is([data-count="2"],[data-count="3"],[data-count="4"]).is-over .k-cand.is-win{transform:translateY(18px) scale(1.07)}
 .k-slot em{font-style:normal;color:var(--muted);font-size:20px}
 .k-slot .k-in{flex:1}
 .k-slot strong{min-width:0;overflow-wrap:anywhere}
@@ -372,6 +374,17 @@ export const ROUNDS_CSS = `
 .srt-phase-choose .k-ten-ph{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:minmax(0,1fr)}
 .srt-phase-choose .k-places{grid-column:2;grid-row:2}.srt-phase-choose .k-place{height:58px}
 .srt-phase-choose:is(.srt-mode-pick,.srt-mode-line) :is(.srt-say,.k-get){grid-column:2;grid-row:3;align-self:center}
+/* The reveal on a phone on its side: the card and the answers next to each other */
+.srt-hand:is(.srt-phase-reveal,.srt-phase-review){max-width:980px;padding-block:8px;gap:8px}
+.srt-phase-reveal.srt-mode-sort .k-scroll{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;align-items:center}
+.srt-hand:is(.srt-phase-reveal,.srt-phase-review).srt-mode-line .k-scroll{display:block}
+.srt-hand.srt-mode-line .k-scroll>.k-mini{float:left;margin:0 20px 0 0}.srt-hand.srt-mode-line .k-scroll>:not(.k-mini){overflow:hidden}.srt-hand.srt-mode-line .k-scroll>*+*+*{margin-top:8px}
+.srt-hand.srt-phase-reveal .k-one-card .srt-portrait{width:min(30vw,160px)}
+.srt-hand:is(.srt-phase-reveal,.srt-phase-review) .k-mini{width:min(46vw,56vh)}
+.srt-hand.srt-phase-finale{max-width:980px;padding-block:8px}.srt-hand.srt-phase-finale .srt-leaders{grid-template-columns:repeat(auto-fit,minmax(150px,200px))}
+.srt .srt-hand .srt-main{min-height:46px;height:46px;padding-block:0}.srt.srt-phone .k-verdict{font-size:calc(20px*var(--size))}
+.srt-hand.srt-phase-reveal .k-best{width:100%;max-width:660px;margin:0 auto;grid-template-columns:repeat(6,minmax(0,1fr))}
+.srt-hand.srt-phase-reveal .k-best.is-two{grid-template-columns:repeat(5,minmax(0,1fr))}
 .srt-phase-choose .k-pad{grid-template-rows:30px repeat(3,minmax(0,1fr)) 30px;gap:5px}
 }
 `;

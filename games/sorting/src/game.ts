@@ -117,10 +117,11 @@ const patch = (s: SortingState, change: Partial<RoundRecord>, round = s.round): 
 function show(s: SortingState, phase: SortingPhase, now: number, round = s.round): SortingState {
   return { ...s, round, phase, step: s.step + 1, since: now, undo: null };
 }
-/** Opens a round for choosing. Earlier choices stay. A round that was already complete must not close at once. */
+/** Opens a round for choosing. Earlier choices stay. Ready marks survive only while somebody at the table is still
+ * awaited: a round that lacks nobody but a dropped phone must not close by itself. */
 function open(s: SortingState, round: number, now: number): SortingState {
   const next = show(patch(s, { state: "open" }, round), "choose", now, round);
-  const waiting = record(next).ready.some((ready, seat) => !ready && !next.absent[seat]);
+  const waiting = record(next).ready.some((ready, seat) => !ready && next.online[seat]);
   return { ...(waiting ? next : patch(next, { ready: next.online.map(() => false) })), startedAt: now };
 }
 /** Leaves the current round for the first one still open. */
@@ -279,8 +280,9 @@ const played = (s: SortingState): PlayedRound[] => s.rounds.flatMap((r) => r.sta
 
 function view(s: SortingState, seat: number | null): SortingView {
   const own = seat !== null && validSeat(s, seat) ? seat : null, r = record(s), shared = s.screen?.shared ?? false;
+  // The results carry their own summary: the last round may be skipped and still come back.
   // With a shared screen the players' own devices must not run ahead of it, unless it is gone.
-  const visible = s.phase === "review" || s.phase === "finale" || (s.phase === "reveal" && (own === null || !shared || s.screen!.away));
+  const visible = s.phase === "review" || (s.phase === "reveal" && (own === null || !shared || s.screen!.away));
   return {
     phase: s.phase, step: s.step, round: s.round, totalRounds: s.rounds.length, rounds: s.rounds.map((x) => x.state), title: r.title, block: publicBlock(block(s)),
     items: cards(s, r), seat: own,
@@ -341,9 +343,12 @@ function observe(v: SortingView) {
     state: { phase: v.phase, round: v.round, totalRounds: v.totalRounds, mode: v.block.mode, title: v.title, players: v.players,
       items: v.items.map((item) => ({ kind: item.kind, name: item.name, title: item.title })), ...(answers ? { answers } : {}),
       ...(v.finale ? { finale: v.finale.blocks.map((b) => ({ title: b.title, leaders: b.leaders.map((l) => ({ label: l.label, items: l.items.map((i) => i.name), note: l.note })) })) } : {}) },
-    ...(answers ? { comment: { key: String(v.round), text: same ? `Раунд ${v.round}: единогласно ${answers[0]}` : `Раунд ${v.round}: мнения разошлись` } } : {}),
+    ...(answers ? { comment: { key: `${v.round}-${hash(answers.join("|"))}`, text: same ? `Раунд ${v.round}: единогласно ${answers[0]}` : `Раунд ${v.round}: мнения разошлись` } } : {}),
   };
 }
+
+/** A replayed round is a new thing to comment on, the same table shown twice is not. */
+const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 7).toString(36);
 
 const RESULT: RoundResult = { winners: [], losers: [], draw: false, reason: "sorted", summary: "итоги на экране" };
 

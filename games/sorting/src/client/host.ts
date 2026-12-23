@@ -52,6 +52,8 @@ export function useHost({ match, onControl, controlRole, connected = true, clock
     if (!again || !finished || !playAgain || busy) return;
     setAgain(false); playAgain();
   }, [again, finished, playAgain, busy]);
+  // A press that led nowhere must not start an evening much later.
+  useEffect(() => { if (!again) return; if (!connected) { setAgain(false); return; } const timer = window.setTimeout(() => setAgain(false), 5000); return () => window.clearTimeout(timer); }, [again, connected]);
   const paused = Boolean(match.pause), togglePause = stageMenu?.togglePause;
   const run = useCallback((id: HostAction["id"]) => {
     if (id === "pause") { if (!busy) togglePause?.(); }
@@ -59,7 +61,7 @@ export function useHost({ match, onControl, controlRole, connected = true, clock
     else if (finished) { if (!busy) playAgain?.(); }
     else { setAgain(true); command("finish"); }
   }, [busy, togglePause, command, finished, playAgain]);
-  const actions = isHost ? hostActions(view, { paused, canPause: Boolean(togglePause) && view.phase !== "finale", finished, canPlayAgain: Boolean(playAgain) }) : [];
+  const actions = isHost ? hostActions(view, { paused, canPause: Boolean(togglePause) && (paused || view.phase !== "finale"), finished, canPlayAgain: Boolean(playAgain) }) : [];
   return { isHost, actions, run, command, pending: pending || busy || !connected, paused, finished };
 }
 export type Host = ReturnType<typeof useHost>;

@@ -13,7 +13,7 @@ export function demoCharacters(count = CAST.length): Item[] {
 }
 const SHOWS: [DemoPoster, string, string][] = [
   ["tide", "Город над приливом", "2019"], ["beacon", "Последний маяк", "2021"], ["midnight", "Клинок полуночи", "2016"],
-  ["orbit", "Письма с орбиты", "2023"], ["teahouse", "Чайная у моста", "2018"], ["clockbirds", "Сад механических птиц, которые помнят лето", ""],
+  ["orbit", "Письма с орбиты", "2023"], ["teahouse", "Чайная у моста", "2018"], ["clockbirds", "Сад механических птиц", ""],
   ["lanterns", "Ночь фонарей", "2020"], ["glacier", "Ледник номер семь", "2014"], ["octopus", "Кафе «Осьминог»", "2022"], ["northline", "Северная линия", "2017"],
 ];
 export function demoPosters(count = SHOWS.length): Item[] {

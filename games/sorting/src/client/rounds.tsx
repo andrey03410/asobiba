@@ -83,7 +83,7 @@ export function pickVerdict(view: SortingView): { text: string; crown: boolean }
   if (!won.length) return { text: "Все против всех!", crown: false };
   const unanimous = voters > 1 && votes.find((v) => v.item === won[0]!.id)!.seats.length === voters, single = (view.block as PickPublic).pick === 1;
   if (single && unanimous) return { text: "Единогласно!", crown: true };
-  if (won.length === 1) return { text: single ? `Побеждает ${shortName(won[0]!)}` : `Чаще всех: ${shortName(won[0]!)}`, crown: true };
+  if (won.length === 1) return { text: single ? won[0]!.kind === "poster" ? `Победа: «${won[0]!.name}»` : `Побеждает ${shortName(won[0]!)}` : `Чаще всех: ${shortName(won[0]!)}`, crown: true };
   return single ? { text: "Ничья!", crown: false } : { text: won.length === 2 ? `Сошлись: ${list(won)}` : `Сошлись на ${won.length} карточках`, crown: false };
 }
 const beamAt = (target: number, left: number, n: number) => (((target - left) % n) + n) % n;
@@ -95,7 +95,7 @@ function PickReveal({ view, names, look, assetUrl, stage, phone = false }: Round
   return <><div className={`k-best${ids.length > 6 ? " is-two" : ""}${won.length ? " is-over" : ""}${crowd(names)}`} data-count={ids.length}>{view.items.map((item, i) => <article key={item.id} className={`k-cand${lit.includes(i) ? " is-lit" : ""}${won.includes(item.id) ? " is-win" : ""}`} style={seat === null ? undefined : seatStyle(look, seat)}>
       <PortraitCard item={item} look={look} assetUrl={assetUrl} index={i} /><h2>{phone ? shortName(item) : item.name}</h2><Seats seats={stage.open.filter((s) => picks[s]!.includes(i))} names={names} look={look} /></article>)}</div>
     {late.length > 0 && !stage.verdict && <p className="k-late-seats">Без выбора: {late.map((s) => names[s]).join(", ")}</p>}
-    {stage.verdict && <div className="k-verdict k-head">{end.crown && <Glyph icon="crown" size={phone ? 26 : 48} />}<span>{end.text}</span></div>}</>;
+    {stage.verdict && <div className={`k-verdict k-head${end.text.length > 26 ? " is-long" : ""}`}>{end.crown && <Glyph icon="crown" size={phone ? 26 : 48} />}<span>{end.text}</span></div>}</>;
 }
 function TopReveal({ view, names, look, assetUrl, stage }: RoundProps & { stage: Stage }) {
   const { pick } = view.block as PickPublic, orders = view.table!.map((c) => c.mode === "pick" ? c.order : []);

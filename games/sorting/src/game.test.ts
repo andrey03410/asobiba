@@ -1,3 +1,4 @@
+import { isEmpty } from "./choices";
 import { createCatalog, createRng, describeGame, isActionError, Match, presetDocument, simulate, validateConfig, type ConfigDocument } from "@asobiba/sdk";
 import { describe, expect, it } from "vitest";
 import { ABSENT_MS, buildFinale, commonTop, COUNTDOWN_MS, demoCharacters, demoPosters, FINALE_OPEN_MS, KMK, NEXT_GUARD_MS, revealMs, rulesSchema, schedule, sorting, SORTING_GUIDE, TIERS, UNDO_MS, winnersOf, votesOf,
@@ -276,6 +277,17 @@ describe("corrections from the laptop", () => {
     const t = start({ shared: true }); [0, 1].forEach((s) => t.choose(s, 1)); t.host("close", 2); t.match.dispatch(2, { type: "ready", round: 1, ready: true }, 3);
     t.host("skip", 4); t.host("goto", 5, { round: 1 }); t.choose(2, 6); expect(t.view().phase).toBe("countdown"); t.host("skip", 7);
     t.host("goto", 8, { round: 1 }); t.match.advance(100_000); expect(t.view()).toMatchObject({ round: 1, phase: "choose" }); expect(t.view().players.some((p) => p.ready)).toBe(false);
+  });
+  it("does not close a returned round because the one awaited phone dropped in the meantime", () => {
+    for (const gap of [10_000, 3000]) {
+      const t = start({ shared: true }); let at = t.play(1); t.host("next", at); t.choose(0, at += 1); t.choose(1, at += 1); t.host("back", at += 1);
+      t.match.dispatchControl("system", { type: "presence", seat: 2, online: false }, at += 1); t.host("next", at += gap); t.match.advance(at + 60_000);
+      expect(t.view()).toMatchObject({ round: 2, phase: "choose" }); expect(isEmpty(t.view(0).mine!)).toBe(false);
+    }
+  });
+  it("keeps the choices of a skipped last round to their owners in the results", () => {
+    const t = start({ config: doc("one-line"), shared: true }); t.host("skip", 1); t.host("skip", 2); t.choose(1, 3); t.host("skip", 4);
+    for (const seat of [null, 0, 2]) expect(t.view(seat)).toMatchObject({ phase: "finale", table: null });
   });
   it("counts only played rounds and lets the last one back from the results", () => {
     const t = evening(); let at = 1;
