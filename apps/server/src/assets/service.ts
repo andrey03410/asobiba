@@ -21,7 +21,6 @@ import { inspectAssetFile, MAX_CONFIG_MEDIA_BYTES, MAX_MEDIA_BYTES, MAX_USER_ASS
 const PREVIEW_THUMB_SIDE = 160;
 const PREVIEW_THUMB_CACHE = 200;
 
-export const MAX_ASSETS_PER_USER = 300;
 const UPLOAD_TTL_MS = 10 * 60 * 1000;
 export type AssetBody = Buffer | AsyncIterable<Uint8Array>;
 
@@ -75,11 +74,10 @@ export class AssetService {
     const limit=grant ? grant.limits.storageBytes : MAX_USER_ASSET_BYTES;
     const id = newId("ast");
     const [assets,files,snapshots] = await Promise.all([
-      this.db.asset.aggregate({where:{ownerId},_sum:{bytes:true},_count:true}),
+      this.db.asset.aggregate({where:{ownerId},_sum:{bytes:true}}),
       this.db.videoFile.findMany({where:{snapshots:{some:{snapshot:{ownerId}}}},select:{bytes:true}}),
       this.db.videoSnapshot.aggregate({where:{ownerId},_sum:{manifestBytes:true}}),
     ]);
-    if (assets._count >= MAX_ASSETS_PER_USER) throw conflict("too_many_assets","Достигнут лимит файлов.");
     const used = files.reduce((sum,file)=>sum+Number(file.bytes),(assets._sum.bytes ?? 0)+(snapshots._sum.manifestBytes ?? 0));
     const temp = this.abs(join("assets", ownerId, `${id}.part`));
     await mkdir(dirname(temp), { recursive: true });
