@@ -136,6 +136,15 @@ describe("media assets", () => {
     await expect(t.services.assets.save(a.user.id, { body: wav(), source: "upload" })).rejects.toMatchObject({ code: "asset_quota" });
   });
 
+  it("counts bytes, not files: a pool of hundreds of small files still accepts one more", async () => {
+    const a = await signUp(t, "ann");
+    await t.db.asset.createMany({ data: Array.from({ length: 301 }, (_, i) => ({
+      id: `ast_small${i}`, ownerId: a.user.id, name: `p-${i}`, mime: "image/png", width: 1, height: 1, bytes: 1, path: `assets/x/${i}.png`, source: "upload",
+    })) });
+    await expect(t.services.assets.save(a.user.id, { body: PNG_1x1, source: "upload" })).resolves.toMatchObject({ mime: "image/png" });
+    expect(await t.services.assets.list(a.user.id)).toHaveLength(302);
+  });
+
   it("does not read media into image previews and keeps image size limits", async () => {
     const a = await signUp(t, "ann");
     const sound = await t.services.assets.save(a.user.id, { body: wav(), source: "upload" });
