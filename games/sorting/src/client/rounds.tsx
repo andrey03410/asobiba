@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { commonTop, LINE_NAMES, LINES, taken, votesOf, winnersOf, type Choice, type Placement } from "../choices";
+import { commonTop, LINE_NAMES, LINES, sharedOf, taken, votesOf, winnersOf, type Choice, type Placement } from "../choices";
 import { pointsText, votesText, type PublicItem } from "../finale";
 import type { PublicBlock, SortingView } from "../game";
 import type { LookId } from "../rules";
@@ -99,7 +99,7 @@ function PickReveal({ view, names, look, assetUrl, stage, phone = false }: Round
 }
 function TopReveal({ view, names, look, assetUrl, stage }: RoundProps & { stage: Stage }) {
   const { pick } = view.block as PickPublic, orders = view.table!.map((c) => c.mode === "pick" ? c.order : []);
-  const shared = stage.verdict && orders.length > 1 ? idsOf(view).filter((id) => orders.every((o) => o.includes(id))) : [];
+  const shared = stage.verdict ? sharedOf(idsOf(view), view.table!, pick) : [];
   return <div className={`k-cols${crowd(names)}`} style={css({ "--n": names.length })}>{orders.map((order, s) => <section key={s} style={seatStyle(look, s)}><header><Chip seat={s} names={names} look={look} /></header>{range(pick).map((p) => { const item = order[p] ? find(view, order[p]!) : null;
     return <div key={p} className={`k-slot k-panel${p ? "" : " is-first"}${stage.places.has(`${s}:${p}`) ? " is-open" : ""}${item && shared.includes(item.id) ? " is-common" : ""}`}><b>{p + 1}</b><span className="k-in">{item ? <><Thumb item={item} look={look} assetUrl={assetUrl} /><strong>{item.name}</strong></> : <em>не успел</em>}</span></div>; })}</section>)}</div>;
 }
@@ -117,8 +117,8 @@ export function revealTitle(view: SortingView, stage: Stage): [title: string, co
   if (block.mode === "sort") return ["Кто куда положил", `${itemNoun(view.items)} ${stage.item + 1} из ${view.items.length}`];
   if (block.mode === "line") return ["Кто кого забрал", view.title];
   if (!block.ordered || block.pick === 1) return ["Кого выбрали", view.title];
-  const ids = idsOf(view), common = view.table!.length > 1 ? ids.filter((id) => view.table!.every((c) => taken(c, ids).includes(id))).length : 0;
-  return ["У кого какой топ", stage.verdict && common ? `В топе у всех: ${common}` : view.title];
+  const ids = idsOf(view), common = sharedOf(ids, view.table!, block.pick).length;
+  return ["У кого какой топ", !stage.verdict || !common ? view.title : block.pick < ids.length ? `В топе у всех: ${common}` : common === ids.length ? "Топы совпали!" : `Совпало мест: ${common}`];
 }
 export function RevealBody(props: RoundProps & { stage: Stage; phone?: boolean }) {
   const { view, stage, phone, names } = props, { block } = view;
@@ -141,15 +141,15 @@ function PickReview({ view, names, look, assetUrl }: RoundProps) {
 }
 function WhoTable({ view, names, look, assetUrl }: RoundProps) {
   const { pick } = view.block as PickPublic;
-  return <table className={`k-who k-panel k-late${crowd(names)}`}><thead><tr><th aria-label="Место" />{names.map((_, s) => <th key={s} scope="col"><Chip seat={s} names={names} look={look} /></th>)}</tr></thead>
+  return <table className={`k-who k-panel k-late${crowd(names)}`} data-rows={pick}><thead><tr><th aria-label="Место" />{names.map((_, s) => <th key={s} scope="col"><Chip seat={s} names={names} look={look} /></th>)}</tr></thead>
     <tbody>{range(pick).map((p) => <tr key={p}><th scope="row">{p + 1}</th>{view.table!.map((c, s) => { const id = c.mode === "pick" ? c.order[p] : null, item = id ? find(view, id) : null; return <td key={s} title={item?.name}>{item ? <><Thumb item={item} look={look} assetUrl={assetUrl} /><span>{shortName(item)}</span></> : "—"}</td>; })}</tr>)}</tbody></table>;
 }
 const topRows = (view: SortingView) => { const { pick } = view.block as PickPublic; return commonTop(idsOf(view), view.table!, pick).slice(0, pick).map((r) => ({ ...r, item: find(view, r.item) })); };
 function TopReview(props: RoundProps) {
   const { view, look, assetUrl } = props, rows = topRows(view);
   if (!rows.length) return <p className="srt-nothing">Никто не успел составить топ</p>;
-  return <><div className="k-podium"><div className="k-steps" data-count={Math.min(3, rows.length)}>{[1, 0, 2].flatMap((p) => { const r = rows[p]; return r ? [<article key={p} className={p ? "" : "is-gold"} style={css({ "--i": 2 - p })}><PortraitCard item={r.item} look={look} assetUrl={assetUrl} index={p} /><h2>{r.item.name}</h2><div className="k-base" style={{ height: [92, 66, 50][p] }}><b>{p + 1}</b>{pointsText(r.points)}</div></article>] : []; })}</div>
-      {rows.length > 3 && <ul className="k-rest">{rows.slice(3).map((r, n) => <li key={r.item.id} className="k-panel"><span>{n + 4}</span><Thumb item={r.item} look={look} assetUrl={assetUrl} /><strong>{shortName(r.item)}</strong><span>{r.points}</span></li>)}</ul>}</div>
+  return <><div className="k-podium"><div className="k-steps" data-count={Math.min(3, rows.length)}>{[1, 0, 2].flatMap((p) => { const r = rows[p]; return r ? [<article key={p} className={r.rank > 1 ? "" : "is-gold"} style={css({ "--i": 2 - p })}><PortraitCard item={r.item} look={look} assetUrl={assetUrl} index={p} /><h2>{r.item.name}</h2><div className="k-base" style={{ height: [92, 66, 50][r.rank - 1] }}><b>{r.rank}</b>{pointsText(r.points)}</div></article>] : []; })}</div>
+      {rows.length > 3 && <ul className="k-rest">{rows.slice(3).map((r) => <li key={r.item.id} className="k-panel"><span>{r.rank}</span><Thumb item={r.item} look={look} assetUrl={assetUrl} /><strong>{shortName(r.item)}</strong><span>{r.points}</span></li>)}</ul>}</div>
     <WhoTable {...props} /></>;
 }
 export const reviewTitle = (view: SortingView) => view.block.mode === "pick" ? view.block.ordered && view.block.pick > 1 ? view.title.length > 22 ? view.title : `${view.title}: итог` : view.title : view.title === view.block.title ? "Обсуждаем" : view.title;
@@ -166,7 +166,7 @@ export function PhoneReview(props: RoundProps & { seat: number }) {
   if (block.mode === "line") return <><div className="k-mini"><Field {...props} stage="over" phone /></div>{names.map((_, s) => <Took key={s} {...props} seat={s} open />)}<LineSum view={view} /></>;
   if (block.ordered && block.pick > 1) {
     const rows = topRows(view), place = (p: number | null | undefined) => p == null ? "у вас не в топе" : `у вас ${p + 1}-е место`;
-    return rows.length ? <><ol className="k-rows">{rows.map((r, n) => <li key={r.item.id} className="k-panel"><b>{n + 1}</b><Thumb item={r.item} look={look} assetUrl={assetUrl} /><strong>{r.item.name}<br /><em>{place(r.places[seat])}</em></strong><em>{pointsText(r.points)}</em></li>)}</ol>{names.length > 1 && <WhoTable {...props} />}</> : <p className="srt-nothing">Никто не успел составить топ</p>;
+    return rows.length ? <><ol className="k-rows">{rows.map((r) => <li key={r.item.id} className="k-panel"><b>{r.rank}</b><Thumb item={r.item} look={look} assetUrl={assetUrl} /><strong>{r.item.name}<br /><em>{place(r.places[seat])}</em></strong><em>{pointsText(r.points)}</em></li>)}</ol>{names.length > 1 && <WhoTable {...props} />}</> : <p className="srt-nothing">Никто не успел составить топ</p>;
   }
   const ids = idsOf(view), votes = votesOf(ids, view.table!), won = winnersOf(votes, view.table!.filter((c) => taken(c, ids).length).length), shown = votes.filter((v) => v.seats.length).sort((a, b) => b.seats.length - a.seats.length);
   return <>{won.length > 0 && <div className={`k-ph-hero${won.length > 1 ? " is-many" : ""}`}>{won.slice(0, 3).map((id, i) => <div key={id}><PortraitCard item={find(view, id)} look={look} assetUrl={assetUrl} index={i} /></div>)}</div>}

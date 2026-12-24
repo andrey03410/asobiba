@@ -103,6 +103,15 @@ describe("boards", () => {
       expect(both()).toContain("Итоги вечера");
     }
   });
+  it("ranks every shown card and names equal places", () => {
+    const config = doc("top-anime"), block = config.rules.blocks[0] as Extract<Block, { mode: "pick" }>; Object.assign(block, { pick: 3, perRound: 3, rounds: 1, questions: [] });
+    expect(validateConfig(createCatalog([sorting]), config).ok).toBe(true);
+    const match = open(config), ids = viewOf(match, 0).items.map((i) => i.id), rank = (seat: number, order: number[]) => expect(match.dispatch(seat, { type: "pick", round: 1, order: order.map((i) => ids[i]!), ready: true }, 1).ok).toBe(true);
+    rank(0, [0, 1, 2]); rank(1, [0, 2, 1]); rank(2, [0, 1, 2]); match.advance(1 + COUNTDOWN_MS); match.advance(COUNTDOWN_MS + 60_000);
+    const tv = render(config, { match: match.view(null), controlRole: "host" }), phone = render(config, { match: match.view(0), seat: 0, onAction() {} });
+    expect(viewOf(match).phase).toBe("review"); expect(tv).toContain("k-podium"); expect(tv.match(/is-gold/g)).toHaveLength(1); expect(phone).toContain("у вас 1-е место"); expect(phone).not.toContain("не в топе");
+    expect(render(config, { match: match.view(null), staticRender: true })).toMatch(/^<svg/);
+  });
   it("opens the reveal on phones only without a shared screen, and gives the host the wheel there", () => {
     const config = doc("best-of-six"), match = open(config, false); [0, 1, 2].forEach((s) => choose(match, s)); match.advance(1 + COUNTDOWN_MS);
     const host = render(config, { match: match.view(0), seat: 0, onAction() {}, controlRole: "host" }); expect(host).toContain("k-best"); expect(host).toContain("Сразу к итогу"); expect(host).toContain("Пропустить раунд");

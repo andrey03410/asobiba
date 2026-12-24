@@ -72,7 +72,8 @@ function sortFinale(block: Extract<Block, { mode: "sort" }>, rounds: PlayedRound
   };
 }
 
-const roundLabel = (round: PlayedRound) => round.asked ? round.title : `Раунд ${round.blockRound}`;
+/** A question names its round only while no other round asks the same. */
+const roundLabel = (round: PlayedRound, rounds: PlayedRound[]) => round.asked && rounds.filter((r) => r.title === round.title).length === 1 ? round.title : `Раунд ${round.blockRound}`;
 
 function pickFinale(block: Extract<Block, { mode: "pick" }>, rounds: PlayedRound[], seats: number): Shown {
   const results = rounds.map((round, index) => {
@@ -80,7 +81,7 @@ function pickFinale(block: Extract<Block, { mode: "pick" }>, rounds: PlayedRound
     if (block.ordered) {
       const top = commonTop(ids, round.choices, block.pick), best = top[0];
       const first = round.choices.flatMap((c) => c.mode === "pick" && c.order[0] ? [c.order[0]] : []);
-      return { index, round, strength: best?.points ?? 0, note: best ? pointsText(best.points) : "", items: best ? top.filter((t) => t.points === best.points && Math.min(...t.places.map((p) => p ?? 99)) === Math.min(...best.places.map((p) => p ?? 99))).map((t) => find(t.item)) : [],
+      return { index, round, strength: best?.points ?? 0, note: best ? pointsText(best.points) : "", items: top.filter((t) => t.rank === 1).map((t) => find(t.item)),
         split: dispute(ids.map((id) => first.filter((x) => x === id).length)), answers: new Set(first).size };
     }
     const votes = votesOf(ids, round.choices), most = Math.max(0, ...votes.map((v) => v.seats.length)), won = winnersOf(votes, round.choices.filter((c) => !isEmpty(c)).length);
@@ -89,8 +90,8 @@ function pickFinale(block: Extract<Block, { mode: "pick" }>, rounds: PlayedRound
   const shown = results.length > SHOWN_ROUNDS ? [...results].sort((a, b) => b.strength - a.strength || a.index - b.index).slice(0, SHOWN_ROUNDS).sort((a, b) => a.index - b.index) : results;
   const split = seats > 1 ? [...results].sort((a, b) => b.split - a.split)[0] : undefined;
   return {
-    leaders: shown.map((r, i) => ({ id: `r${r.index}`, label: roundLabel(r.round), tone: TONE_RING[i % TONE_RING.length]!, icon: "crown", items: r.items, note: r.note })),
-    ...(split && split.split > 0 ? { contested: { title: roundLabel(split.round), text: block.ordered ? `Разных первых мест: ${split.answers}` : `Разных ответов: ${split.answers}` } } : {}),
+    leaders: shown.map((r, i) => ({ id: `r${r.index}`, label: roundLabel(r.round, rounds), tone: TONE_RING[i % TONE_RING.length]!, icon: "crown", items: r.items, note: r.note })),
+    ...(split && split.split > 0 ? { contested: { title: roundLabel(split.round, rounds), text: block.ordered ? `Разных первых мест: ${split.answers}` : `Разных ответов: ${split.answers}` } } : {}),
   };
 }
 
@@ -105,7 +106,7 @@ function lineFinale(rounds: PlayedRound[], seats: number): Shown {
       ...(most > 1 && all.some((x) => x.n === 1) ? [group("thread", "На волоске", "sky", "shield", 1, "спас только один")] : []),
       ...(all.some((x) => x.n === 0) ? [group("lost", "Потеряли все", "dark", "moon", 0, "не спас никто")] : []),
     ],
-    ...(split && split.value > 0 ? { contested: { title: roundLabel(split.round), text: `Разных линий: ${split.lines}` } } : {}),
+    ...(split && split.value > 0 ? { contested: { title: roundLabel(split.round, rounds), text: `Разных линий: ${split.lines}` } } : {}),
   };
 }
 
@@ -117,6 +118,8 @@ function alike(a: Choice, b: Choice, items: string[]): [same: number, total: num
   }
   if (a.mode === "line" && b.mode === "line") return a.line === null || b.line === null ? [0, 0] : [a.line === b.line ? 1 : 0, 1];
   const x = taken(a, items), y = taken(b, items);
+  // Two rankings of the whole set always hold the same cards: only the places can match.
+  if (x.length === items.length && y.length === items.length) return [x.filter((id, i) => y[i] === id).length, items.length];
   return [x.filter((id) => y.includes(id)).length, Math.min(x.length, y.length)];
 }
 

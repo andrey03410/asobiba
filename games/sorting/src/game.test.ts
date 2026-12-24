@@ -1,7 +1,7 @@
 import { isEmpty } from "./choices";
 import { createCatalog, createRng, describeGame, isActionError, Match, presetDocument, simulate, validateConfig, type ConfigDocument } from "@asobiba/sdk";
 import { describe, expect, it } from "vitest";
-import { ABSENT_MS, buildFinale, commonTop, COUNTDOWN_MS, demoCharacters, demoPosters, FINALE_OPEN_MS, KMK, NEXT_GUARD_MS, revealMs, rulesSchema, schedule, sorting, SORTING_GUIDE, TIERS, UNDO_MS, winnersOf, votesOf,
+import { ABSENT_MS, buildFinale, commonTop, COUNTDOWN_MS, demoCharacters, demoPosters, FINALE_OPEN_MS, KMK, NEXT_GUARD_MS, revealMs, rulesSchema, schedule, sharedOf, sorting, SORTING_GUIDE, TIERS, UNDO_MS, winnersOf, votesOf,
   type Block, type Choice, type PlayedRound, type SortBlock, type SortingAction, type SortingRules, type SortingView, type SortingVisual } from "./index";
 
 const catalog = createCatalog([sorting]);
@@ -68,6 +68,9 @@ describe("sorting config", () => {
     c = doc("top-five"); c.rules.blocks[0]!.rounds = 2; invalid(c, "rules.blocks[0].questions");
     c = doc("best-of-six"); (c.rules.blocks[0] as Extract<Block, { mode: "pick" }>).pick = 5; expect(validateConfig(catalog, c).ok).toBe(true);
     (c.rules.blocks[0] as Extract<Block, { mode: "pick" }>).perRound = 5; invalid(c, "rules.blocks[0].pick");
+    // Places make a choice out of the whole set, one place does not.
+    const all = c.rules.blocks[0] as Extract<Block, { mode: "pick" }>; all.ordered = true; for (const q of all.questions) q.items?.splice(5); expect(validateConfig(catalog, c).ok).toBe(true);
+    all.perRound = 4; invalid(c, "rules.blocks[0].pick"); all.perRound = 5; all.ordered = false;
     expect(JSON.stringify(validateConfig(catalog, c).issues)).not.toContain("nobody");
   });
   it("hides the pool in public rules and in the summary", () => {
@@ -365,6 +368,24 @@ describe("finale", () => {
     const table: Choice[] = [{ mode: "pick", order: ["a", "b", "c"] }, { mode: "pick", order: ["b", "a", null] }, { mode: "pick", order: ["c", null, null] }];
     expect(commonTop(["a", "b", "c", "d"], table, 3).map((r) => [r.item, r.points])).toEqual([["a", 5], ["b", 5], ["c", 4]]);
     expect(commonTop(["a", "b"], [{ mode: "pick", order: ["b", "a"] }, { mode: "pick", order: [null, null] }], 2).map((r) => r.item)).toEqual(["b", "a"]);
+  });
+  it("compares places when everybody ranks the whole set and numbers rounds with one question", () => {
+    const rank = (...order: string[]): Choice => ({ mode: "pick", order }), ask = { title: "Топ", asked: true };
+    const finale = buildFinale(blocks({ mode: "pick", id: "p", title: "P", perRound: 3, pick: 3, ordered: true }), [
+      round([a, b, c], [rank(a.id, b.id, c.id), rank(a.id, c.id, b.id), rank(c.id, a.id, b.id)], ask), round([a, b, c], [rank(b.id, a.id, c.id), rank(b.id, a.id, c.id), rank(a.id, c.id, b.id)], { ...ask, blockRound: 2 })], 3);
+    expect(finale.matches).toEqual({ pairs: [[0, 1]], same: 4, total: 6 });
+    expect(finale.blocks[0]!.leaders.map((l) => l.label)).toEqual(["Раунд 1", "Раунд 2"]);
+  });
+  it("shares the place when nothing tells the cards apart", () => {
+    const pick = (...order: string[]): Choice => ({ mode: "pick", order }), circle = [pick("a", "b", "c"), pick("b", "c", "a"), pick("c", "a", "b")];
+    expect(commonTop(["a", "b", "c"], circle, 3).map((r) => [r.points, r.rank])).toEqual([[6, 1], [6, 1], [6, 1]]);
+    expect(commonTop(["a", "b", "c"], [pick("a", "b", "c"), pick("a", "c", "b")], 3).map((r) => [r.item, r.rank])).toEqual([["a", 1], ["b", 2], ["c", 2]]);
+  });
+  it("counts equal places when everybody ranks the whole set, and common cards otherwise", () => {
+    const pick = (...order: (string | null)[]): Choice => ({ mode: "pick", order }), ids = ["a", "b", "c"];
+    expect(sharedOf(ids, [pick("a", "b", "c"), pick("a", "c", "b")], 3)).toEqual(["a"]);
+    expect(sharedOf(ids, [pick("a", "b", "c"), pick(null, null, null)], 3)).toEqual([]); expect(sharedOf(ids, [pick("a", "b", "c")], 3)).toEqual([]);
+    expect(sharedOf([...ids, "d"], [pick("a", "b"), pick("b", "a")], 2)).toEqual(["a", "b"]);
   });
   it("names a winner only when somebody agrees", () => {
     const pick = (...ids: string[]): Choice[] => ids.map((id) => ({ mode: "pick", order: [id || null] }));

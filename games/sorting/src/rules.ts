@@ -122,7 +122,10 @@ export const rulesSchema = z.strictObject({
       if (block.categories.every((c) => c.capacity === "one") && block.perRound > block.categories.length)
         fail(at("perRound"), "Карточек больше, чем мест: у всех категорий capacity one");
     }
-    if (block.mode === "pick" && block.pick >= block.perRound) fail(at("pick"), "Выбирать нужно меньше, чем показано: иначе выбора нет");
+    // Places turn the whole set into a choice: a top three of three cards is a ranking.
+    const ranking = block.mode === "pick" && block.ordered && block.pick > 1;
+    if (block.mode === "pick" && (ranking ? block.pick > block.perRound : block.pick >= block.perRound))
+      fail(at("pick"), ranking ? "Мест больше, чем карточек" : "Выбирать нужно меньше, чем показано: иначе выбора нет. Расставить все по местам можно с ordered: true");
     if (block.poolSize !== block.items.length) fail(at("poolSize"), "Размер пула должен совпадать с числом карточек");
     const names = new Set<string>(), ids = new Set<string>();
     block.items.forEach((c, j) => {
