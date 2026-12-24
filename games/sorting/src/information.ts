@@ -48,9 +48,9 @@ export function blockRule(block: Block): string {
   if (block.mode === "line") return "Забрать ряд, столбец или диагональ сетки 3×3, остальные шесть теряются.";
   if (block.mode === "sort") return `Категории: ${block.categories.map((c) => c.label + (c.capacity === "one" ? " (одна карточка)" : "")).join(", ")}.`;
   if (block.pick === 1) return `Выбрать одну карточку из ${block.perRound}.`;
-  return block.ordered ? `Расставить ${block.pick} из ${block.perRound} по местам. Первое место приносит ${block.pick}, последнее — одно очко в общий топ.` : `Выбрать ${block.pick} из ${block.perRound}, без мест.`;
+  return block.ordered ? `${block.pick === block.perRound ? `Расставить все карточки (${block.pick})` : `Расставить ${block.pick} из ${block.perRound}`} по местам. Первое место приносит ${block.pick}, последнее — одно очко в общий топ.` : `Выбрать ${block.pick} из ${block.perRound}, без мест.`;
 }
-const short = (b: Block) => b.mode === "sort" ? b.categories.map((c) => c.label).join(", ") : b.mode === "line" ? "линия из сетки 3×3" : b.ordered && b.pick > 1 ? `топ-${b.pick} из ${b.perRound}` : `${b.pick} из ${b.perRound}`;
+const short = (b: Block) => b.mode === "sort" ? b.categories.map((c) => c.label).join(", ") : b.mode === "line" ? "линия из сетки 3×3" : b.ordered && b.pick > 1 ? b.pick === b.perRound ? `карточек по местам: ${b.pick}` : `топ-${b.pick} из ${b.perRound}` : `${b.pick} из ${b.perRound}`;
 
 export function summarizeSortingConfig({ rules: r, visual }: ConfigDocument<SortingRules, SortingVisual>): ConfigSummary {
   const rounds = r.blocks.reduce((sum, b) => sum + b.rounds, 0);

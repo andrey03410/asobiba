@@ -42,6 +42,13 @@ export function taken(choice: Choice, items: string[]): string[] {
   return Object.keys(choice.placement).filter((id) => choice.placement[id] !== null);
 }
 
+/** What a finished ordered round has in common: cards in every top, or cards on the same place when everybody ranked the whole set. */
+export function sharedOf(items: string[], table: Choice[], pick: number): string[] {
+  const orders = table.map((c) => c.mode === "pick" ? c.order : []);
+  if (orders.length < 2) return [];
+  return items.filter((id) => orders.every((o) => o.includes(id) && (pick < items.length || o.indexOf(id) === orders[0]!.indexOf(id))));
+}
+
 export interface Votes { item: string; seats: number[] }
 /** Who took each card, in table order. */
 export const votesOf = (items: string[], table: Choice[]): Votes[] => {
@@ -53,11 +60,14 @@ export function winnersOf(votes: Votes[], voters: number): string[] {
   const most = Math.max(0, ...votes.map((v) => v.seats.length));
   return most > 1 || (most === 1 && voters === 1) ? votes.filter((v) => v.seats.length === most).map((v) => v.item) : [];
 }
-export interface Scored { item: string; points: number; places: (number | null)[] }
+/** `rank` starts at 1 and is shared by cards that nothing tells apart. */
+export interface Scored { item: string; points: number; places: (number | null)[]; rank: number }
 /** The common top: first place is worth `pick` points, the last one a single point. A tie goes to the better best place. */
 export function commonTop(items: string[], table: Choice[], pick: number): Scored[] {
-  return items.map((item) => {
+  const best = (r: { places: (number | null)[] }) => Math.min(...r.places.map((p) => p ?? 99));
+  const rows = items.map((item) => {
     const places = table.map((choice) => { const p = choice.mode === "pick" ? choice.order.indexOf(item) : -1; return p < 0 ? null : p; });
     return { item, places, points: places.reduce<number>((sum, p) => sum + (p === null ? 0 : pick - p), 0) };
-  }).filter((r) => r.points > 0).sort((a, b) => b.points - a.points || Math.min(...a.places.map((p) => p ?? 99)) - Math.min(...b.places.map((p) => p ?? 99)));
+  }).filter((r) => r.points > 0).sort((a, b) => b.points - a.points || best(a) - best(b));
+  return rows.map((r) => ({ ...r, rank: rows.findIndex((x) => x.points === r.points && best(x) === best(r)) + 1 }));
 }

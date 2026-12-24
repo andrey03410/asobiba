@@ -78,6 +78,7 @@ export const ROUNDS_CSS = `
 .k-steps article{display:flex;flex-direction:column;align-items:center;text-align:center;animation:srt-rise .6s cubic-bezier(.2,.8,.3,1) calc(var(--i)*.16s) both}
 .k-steps .srt-portrait{width:150px;height:200px}.k-steps .is-gold .srt-portrait{width:182px;height:242px}
 .k-steps h2{margin:12px 0 8px;font-size:calc(22px*var(--size));line-height:1.1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.k-steps:last-child .srt-portrait{width:178px;height:237px}.k-steps:last-child .is-gold .srt-portrait{width:214px;height:285px}.k-steps:last-child:has(.is-gold~.is-gold) .srt-portrait{width:178px;height:237px}
 .has-posters .k-steps h2{font-size:18px;font-family:inherit;text-transform:none}
 .k-base{width:100%;display:flex;align-items:center;justify-content:center;gap:12px;background:var(--panel);font-size:20px;font-weight:700;color:var(--muted)}
 .srt-manga .k-base{border:4px solid var(--line)}.srt-sakura .k-base{border-radius:18px 18px 6px 6px}
@@ -92,6 +93,7 @@ export const ROUNDS_CSS = `
 .k-who thead th{border:0;height:54px}
 .k-who tr>:first-child{width:44px;text-align:center;color:var(--muted);font-size:20px}
 .k-who .srt-thumb{display:block;width:44px;height:44px;margin-bottom:2px}
+.srt-tv .k-who:is([data-rows="2"],[data-rows="3"]):not(.is-many,.is-crowd) .srt-thumb{width:92px;height:92px}
 .k-who .k-chip{min-height:34px;font-size:17px;padding:0 12px}
 .has-posters .k-who td{font-size:13px}
 
@@ -359,6 +361,16 @@ export const ROUNDS_CSS = `
 .srt-phone .srt-nothing{font-size:18px}
 .srt-phone .srt-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.srt-phone .srt-tabs button{flex:none}
 .k-one[data-count="2"]{flex:0 1 330px;margin:auto 0}
+/* Two or three cards to rank: wide rows with a readable name instead of tall slices */
+@media (orientation:portrait),(min-height:561px){
+.k-ten-ph:is([data-count="2"],[data-count="3"]){grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:minmax(0,190px);align-content:center;gap:10px}
+.k-ten-ph:is([data-count="2"],[data-count="3"]) button{flex-direction:row;align-items:center;gap:14px;padding:8px 62px 8px 8px;background:var(--panel);border:2px solid var(--line);text-align:left}
+.srt-sakura .k-ten-ph:is([data-count="2"],[data-count="3"]) button{border-radius:20px}
+.k-ten-ph:is([data-count="2"],[data-count="3"]) .is-in{border-color:var(--accent)}
+.k-ten-ph:is([data-count="2"],[data-count="3"]) .srt-portrait{flex:none;height:100%;width:auto;aspect-ratio:3/4}
+.k-ten-ph:is([data-count="2"],[data-count="3"]) b{flex:1;min-width:0;height:auto;max-height:100%;font-size:19px;line-height:1.2;hyphens:manual}
+.k-ten-ph:is([data-count="2"],[data-count="3"]) .k-badge{right:12px;top:50%;width:40px;height:40px;font-size:22px;transform:translateY(-50%)}
+}
 @media (min-width:700px) and (min-height:561px){
 .k-one:not([data-count="2"],[data-count="4"]){grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:minmax(0,1fr)}
 .srt-phone .k-sheet{left:50%;right:auto;width:560px;margin-left:-280px}
@@ -372,6 +384,7 @@ export const ROUNDS_CSS = `
 .srt-phase-choose :is(.k-one,.k-ten-ph,.k-pad){grid-column:1;grid-row:1/-1;max-height:none}
 .srt-phase-choose .k-one{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:minmax(0,1fr)}
 .srt-phase-choose .k-ten-ph{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:minmax(0,1fr)}
+.srt-phase-choose .k-ten-ph:is([data-count="2"],[data-count="3"]){grid-template-columns:repeat(3,minmax(0,1fr))}
 .srt-phase-choose .k-places{grid-column:2;grid-row:2}.srt-phase-choose .k-place{height:58px}
 .srt-phase-choose:is(.srt-mode-pick,.srt-mode-line) :is(.srt-say,.k-get){grid-column:2;grid-row:3;align-self:center}
 /* The reveal on a phone on its side: the card and the answers next to each other */
