@@ -29,7 +29,7 @@ it("atomically reserves one seat, claims it once and restores only its occupant"
   expect(await svc.joinBot(inviteUrl, claim)).toMatchObject({ userId, key: player.key });
   await expect(svc.joinBot(inviteUrl, { ...claim, attempt: randomString(36) })).rejects.toMatchObject({code: "invalid_bot_invite"});
   expect(JSON.stringify(await svc.get(lobby.id))).not.toContain(player.key);
-  await svc.botDetach(lobby.id, player.key);
+  now += 60_000;
   expect((await svc.get(lobby.id)).members[1]?.bot?.status).toBe("disconnected");
   expect((await svc.botWait(lobby.id, player.key, 0, 0)).event?.kind).toBe("waiting");
   expect((await svc.get(lobby.id)).members[1]?.bot?.status).toBe("connected");
@@ -62,7 +62,6 @@ it("isolates two equally named players' forms and hands, including across restar
   const {url,id} = await svc.create(user,{config:presetDocument(yomifuda,yomifuda.presets[0])});
   const controller = (await test.services.auth.createToken(user.id, "Cards", "player")).token.id;
   const first = await svc.joinBot(url,{name:"Рин",attempt:randomString(40)} ,user,controller);
-  await expect(svc.joinBot(url,{name:"Рин",attempt:randomString(40)},user,controller)).rejects.toMatchObject({code:"bot_already_seated"});
   const second = await svc.joinBot(url,{name:"Рин",attempt:randomString(40)});
   expect([first.member.login,second.member.login]).toEqual(["Рин · ИИ №1","Рин · ИИ №2"]);
   await expect(svc.botWait(id,first.key,0,0)).rejects.toMatchObject({status:403});
@@ -91,9 +90,8 @@ it("revokes a removed bot, keeps numbers unique and cancels an outstanding wait"
   const first = await svc.joinBot(lobby.url,input);
   const {event} = await svc.botWait(lobby.id,first.key,0,0);
   const pending = svc.botWait(lobby.id,first.key,event!.cursor,2000);
-  await svc.botDetach(lobby.id,first.key);
-  await expect(pending).rejects.toMatchObject({code:"bot_disconnected"});
   await svc.removeBot(user,lobby.id,first.userId);
+  await expect(pending).rejects.toMatchObject({status:403});
   await expect(svc.joinBot(lobby.url,input)).rejects.toMatchObject({status:403});
   await expect(svc.botIdentity(lobby.id,first.key)).rejects.toMatchObject({status:403});
   const next = await svc.joinBot(lobby.url,{...input,attempt:randomString(40)});
@@ -143,4 +141,85 @@ it("hides the paused Quizor board from the player media channel", async () => {
   await svc.pause(user, lobby.id, true);
   expect((await svc.botMediaView(lobby.id, bot.key)).view).toBeNull();
   expect((await svc.botWait(lobby.id, bot.key, 0, 0)).event?.state).not.toHaveProperty("game");
+});
+
+const board = (players: number) => {
+  const config = presetDocument(ticTacToe, ticTacToe.presets[0]);
+  (config.rules as { players: number }).players = players;
+  return config;
+};
+
+it("seats several players of one token, each with its own key, and drops them all on revocation", async () => {
+  const { user } = await signUp(test, "owner");
+  const { auth, lobbies } = test.services;
+  const controller = (await auth.createToken(user.id, "Players", "player")).token.id;
+  const { url, id } = await lobbies.create(user, { config: presetDocument(yomifuda, yomifuda.presets[0]) });
+  const join = (name: string) => lobbies.joinBot(url, { name, attempt: randomString(40) }, user, controller);
+  const [first, second] = await Promise.all([join("Рин"), join("Мику")]);
+  expect(first.key).not.toBe(second.key);
+  expect(first.userId).not.toBe(second.userId);
+  await lobbies.start(user, id);
+  const see = async (key: string) => (await lobbies.botWait(id, key, 0, 0, undefined, controller)).event!;
+  const [a, b] = [await see(first.key), await see(second.key)];
+  expect(a.seat).not.toBe(b.seat);
+  for (const form of a.actions) expect(JSON.stringify(b)).not.toContain(`"${String(form.fields?.cardId)}"`);
+  await auth.revokeToken(user.id, controller);
+  for (const { key } of [first, second]) await expect(see(key)).rejects.toMatchObject({ status: 403 });
+});
+
+it("limits an account to five AI players across tokens and lobbies, also when they race", async () => {
+  const { user } = await signUp(test, "owner");
+  const { auth, lobbies } = test.services;
+  const tokens = [] as string[];
+  for (const name of ["one", "two"]) tokens.push((await auth.createToken(user.id, name, "player")).token.id);
+  const rooms = [await lobbies.create(user, { name: "Вечер", config: board(4) }), await lobbies.create(user, { name: "Дуэль", config: board(4) }), await lobbies.create(user, { name: "Третье", config: board(4) })];
+  const join = (room: number, token: number, attempt = randomString(40)) => lobbies.joinBot(rooms[room]!.url, { name: "Рин", attempt }, user, tokens[token]);
+  const results = await Promise.allSettled([join(0, 0), join(0, 1), join(1, 0), join(1, 1), join(2, 0), join(2, 1), join(1, 0)]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(5);
+  for (const r of results) if (r.status === "rejected") expect(r.reason).toMatchObject({ status: 409, code: "ai_player_quota" });
+  const failure = await join(2, 0).catch((error: Error) => error.message);
+  expect(failure).toContain("«Вечер»");
+  // Leaving before the start frees the seat, closing the lobby frees the rest.
+  const seated = results.flatMap((r) => r.status === "fulfilled" ? [r.value] : []);
+  const inFirst = seated.find((seat) => seat.lobbyId === rooms[0]!.id)!;
+  const owner = async (key: string) => { for (const token of tokens) if (await lobbies.botIdentity(rooms[0]!.id, key, token).catch(() => null)) return token; };
+  await lobbies.botDetach(rooms[0]!.id, inFirst.key, await owner(inFirst.key));
+  expect((await lobbies.get(rooms[0]!.id)).members.map((m) => m.userId)).not.toContain(inFirst.userId);
+  const attempt = randomString(40);
+  const again = await join(2, 0, attempt);
+  expect((await join(2, 0, attempt)).key).toBe(again.key);
+  await expect(join(2, 1)).rejects.toMatchObject({ code: "ai_player_quota" });
+  await lobbies.close(user, rooms[1]!.id);
+  await join(2, 1);
+});
+
+it("lifts the limit for a local administrator", async () => {
+  const { user } = await signUp(test, "boss", "admin");
+  const { auth, lobbies } = test.services;
+  const token = (await auth.createToken(user.id, "Players", "player")).token.id;
+  for (const name of ["a", "b"]) {
+    const { url } = await lobbies.create(user, { name, config: board(4) });
+    for (let i = 0; i < 3; i++) await lobbies.joinBot(url, { name: "Рин", attempt: randomString(40) }, user, token);
+  }
+  expect(await test.db.lobbyMember.count({ where: { botControllerId: token } })).toBe(6);
+});
+
+it("rechecks the limit when a finished lobby starts again and keeps a friend's lobbies private", async () => {
+  const host = (await signUp(test, "host")).user;
+  const friend = (await signUp(test, "friend")).user;
+  const { auth, lobbies } = test.services;
+  const token = (await auth.createToken(friend.id, "Players", "player")).token.id;
+  const join = (url: string) => lobbies.joinBot(url, { name: "Рин", attempt: randomString(40) }, friend, token);
+  const rematch = await lobbies.create(host, { config: board(2) });
+  await join(rematch.url);
+  await lobbies.start(host, rematch.id);
+  await test.db.lobby.update({ where: { id: rematch.id }, data: { status: "finished" } });
+  for (const [name, count] of [["Тайное", 3], ["Личное", 2]] as const) {
+    const room = await lobbies.create(friend, { name, config: board(4) });
+    for (let i = 0; i < count; i++) await join(room.url);
+  }
+  const error = await lobbies.start(host, rematch.id).catch((e: Error & { code?: string }) => e) as Error & { code?: string };
+  expect(error.code).toBe("ai_player_quota");
+  expect(error.message).toContain("Рин");
+  expect(error.message).not.toMatch(/Тайное|Личное/);
 });

@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
-const testRoot = resolve(import.meta.dirname, "storage/test");
+const testRoot = resolve(import.meta.dirname, process.env.ASOBIBA_TEST_ROOT ?? "storage/test");
 
 export default defineConfig({
   test: {

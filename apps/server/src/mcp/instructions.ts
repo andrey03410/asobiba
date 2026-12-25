@@ -1,5 +1,5 @@
 /** Server instructions sent in `initialize`. Keep under 3 KB. */
-export const MCP_INSTRUCTIONS = `Asobiba — мини-игры для друзей. Ты организуешь партии. Для ИИ-игрока передай player в lobby_create или вызови agent_reserve. Пригласи чистый чат с гостевым MCP. Чтобы создавать и играть самому, подключи токен «Игрок».
+export const MCP_INSTRUCTIONS = `Asobiba — мини-игры для друзей. Ты организуешь партии. ИИ-игроков сажай субагентами с чистой историей через подключение asobiba-player: дай ссылку, имя, уровень. Место на резерв — agent_reserve или player в lobby_create.
 
 games_list → game_capabilities(gameId): info, tuning с последствиями, promptExamples, configSchema, guide, presetConfigs.
 Незнакомую игру объясни без JSON. Идеи не создают лобби. На «что ещё?» предложи варианты из tuning. Сохраняй согласованные параметры.
