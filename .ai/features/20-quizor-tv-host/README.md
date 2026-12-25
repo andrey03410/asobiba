@@ -2,11 +2,11 @@
 id: 20
 title: Quizor на телевизоре с ИИ-ведущим
 track: product
-stage: build
+stage: merged
 branch: feat/20-quizor-tv-host
-pr:
+pr: https://github.com/andrey03410/asobiba/pull/28
 started: 2026-12-25
-merged:
+merged: 2026-12-25
 ---
 
 # 20. Quizor на телевизоре с ИИ-ведущим
@@ -24,9 +24,9 @@ merged:
 - [x] Продукт — [product.md](product.md)
 - [x] Техника — [tech.md](tech.md)
 - [x] План — [plan.md](plan.md)
-- [ ] Реализация и QG — [verify.md](verify.md)
-- [ ] Проверка владельцем: приёмка поручена агенту вместе с деплоем
-- [ ] Влито
+- [x] Реализация и QG — [verify.md](verify.md)
+- [x] Проверка владельцем: приёмка поручена агенту вместе с деплоем
+- [x] Влито
 
 ## Хвосты
 
