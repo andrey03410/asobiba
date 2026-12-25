@@ -4,7 +4,7 @@ import type { Finale, FinaleBlock, PublicItem } from "../finale";
 import type { PublicBlock } from "../game";
 import type { Category, LookId } from "../rules";
 import { LOOK } from "./looks";
-import { CategoryIcon, fitSize, itemNoun, PortraitCard, shortName, Thumb, toneOf } from "./parts";
+import { CategoryIcon, Chip, fitSize, itemNoun, PortraitCard, shortName, Thumb, toneOf } from "./parts";
 
 export interface Common { look: LookId; assetUrl: (id: string) => string; names: string[] }
 
@@ -30,6 +30,19 @@ export function ResultTable({ block, items, table, names, look, assetUrl }: Comm
     <tbody>{items.map((item, i) => <tr key={item.id} style={{ "--i": i } as CSSProperties}><th scope="row"><span className="srt-who"><Thumb item={item} look={look} assetUrl={assetUrl} /><span>{item.name}</span></span></th>
       {placements.map((placement, seat) => <td key={seat} data-name={names[seat]}><Pill category={block.categories.find((c) => c.id === placement[item.id])} look={look} assetUrl={assetUrl} /></td>)}</tr>)}</tbody>
   </table>;
+}
+
+/** By category: a column is what one player has put together, a row is one category. */
+export function BuildTable({ block, items, table, names, look, assetUrl }: Common & { block: Extract<PublicBlock, { mode: "sort" }>; items: PublicItem[]; table: Choice[] }) {
+  const longest = block.categories.map((c) => c.label).reduce((a, b) => b.length > a.length ? b : a);
+  const inside = (choice: Choice, category: string) => choice.mode === "sort" ? items.filter((i) => choice.placement[i.id] === category) : [];
+  return <table className={`k-built${names.length > 5 ? " is-crowd" : names.length > 3 ? " is-many" : ""}`} style={{ "--fit": `${Math.min(28, fitSize(longest, 142, look))}px`, "--fit-phone": `${Math.min(13, fitSize(longest, 66, look))}px` } as CSSProperties}>
+    <thead><tr><th aria-label="Категория" />{names.map((_, s) => <th key={s} scope="col"><Chip seat={s} names={names} look={look} /></th>)}</tr></thead>
+    <tbody>{block.categories.map((c, row) => {
+      const cells = table.map((choice) => inside(choice, c.id)), one = c.capacity === "one", same = one && cells.length > 1 && cells.every((x) => x[0] && x[0].id === cells[0]![0]?.id);
+      return <tr key={c.id} className={`${one ? "" : "is-rest"}${same ? " is-common" : ""}`} style={{ ...toneOf(LOOK[look], c), "--i": row } as CSSProperties}><th scope="row"><span className="srt-cat"><CategoryIcon category={c} size={30} assetUrl={assetUrl} />{c.label}</span></th>
+        {cells.map((list, s) => <td key={s}>{list.length ? <span className="k-pair">{list.map((item) => <Thumb key={item.id} item={item} look={look} assetUrl={assetUrl} />)}{list.length === 1 && <span>{shortName(list[0]!)}</span>}</span> : <span className="srt-late">—</span>}</td>)}</tr>;
+    })}</tbody></table>;
 }
 
 function Leaders({ block, look, assetUrl }: Common & { block: FinaleBlock }) {

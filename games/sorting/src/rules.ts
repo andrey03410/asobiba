@@ -74,6 +74,7 @@ const sortSchema = z.strictObject({
   categories: z.array(categorySchema).min(2).max(10),
   ordered: z.boolean().default(false).meta({ description: "Категории идут от лучшей к худшей: в финале строится общий тир-лист" }),
   perRound: z.int().min(1).max(6).default(3).meta({ description: "Сколько карточек в раунде" }),
+  reveal: z.enum(["card", "category"]).default("card").meta({ description: "Раскрытие: card — по карточкам, куда положил каждый. category — по категориям на одно место: что туда поставил каждый, потом таблица «кто что собрал». Каждая такая категория обязана быть заполнена, в any уходит только лишнее" }),
 });
 const pickSchema = z.strictObject({
   mode: z.literal("pick").meta({ description: "Выбрать несколько карточек из показанных: лучшего, топ, кого спасти" }),
@@ -92,6 +93,12 @@ export const blockSchema = z.discriminatedUnion("mode", [sortSchema, pickSchema,
 export type Block = z.output<typeof blockSchema>;
 export type Mode = Block["mode"];
 export type SortBlock = Extract<Block, { mode: "sort" }>;
+/** Categories the reveal goes through one by one when it runs by category: each holds one card of a player. */
+export const heroes = (categories: Category[]) => categories.filter((c) => c.capacity === "one");
+/** How many steps the reveal of a sorted round takes. */
+export const sortSteps = (block: Pick<SortBlock, "reveal" | "categories">, cards: number) => block.reveal === "category" ? heroes(block.categories).length : cards;
+/** Cards that stay for the open categories once every single-seat one is filled. */
+export const spareSeats = (block: Pick<SortBlock, "categories">, cards: number) => cards - heroes(block.categories).length;
 export const GRID = 9;
 /** Cards on the table in one round. */
 export const cardsOf = (block: Block) => block.mode === "line" ? GRID : block.perRound;
@@ -121,6 +128,8 @@ export const rulesSchema = z.strictObject({
       if (new Set(block.categories.map((c) => c.label.toLowerCase())).size !== block.categories.length) fail(at("categories"), "Названия категорий не должны повторяться");
       if (block.categories.every((c) => c.capacity === "one") && block.perRound > block.categories.length)
         fail(at("perRound"), "Карточек больше, чем мест: у всех категорий capacity one");
+      if (block.reveal === "category" && heroes(block.categories).length < 2) fail(at("reveal"), "Для раскрытия по категориям нужны хотя бы две категории с capacity one");
+      if (block.reveal === "category" && block.perRound < heroes(block.categories).length) fail(at("perRound"), "Карточек меньше, чем категорий capacity one: какая-то останется пустой");
     }
     // Places turn the whole set into a choice: a top three of three cards is a ranking.
     const ranking = block.mode === "pick" && block.ordered && block.pick > 1;

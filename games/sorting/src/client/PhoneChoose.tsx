@@ -23,19 +23,21 @@ const names = (list: PublicItem[]) => list.map(shortName).join(", ");
 
 export function SortChoose({ view, block, mine, enabled, look, assetUrl, onChange, say }: ChooseProps<"sort">) {
   const [picked, setPicked] = useState<string | null>(null), { placement } = mine, { items } = view, { categories } = block, l = LOOK[look];
+  // One size for all categories while the longest stays readable, otherwise each its own.
+  const room = categories.length > 4 ? 84 : 150, even = Math.min(...categories.map((c) => fitSize(c.label, room, look)));
   // Nothing picked by hand: the next free card is ready for a category.
   const current = picked ?? items.find((item) => !placement[item.id])?.id ?? null;
   const drop = (category: string) => {
     if (!current) return;
     setPicked(null);
-    onChange({ mode: "sort", placement: put(placement, current, category, categories) }, { type: "place", round: view.round, item: current, category });
+    onChange({ mode: "sort", placement: put(placement, current, category, block) }, { type: "place", round: view.round, item: current, category });
   };
   return <><div className="srt-picks" data-count={items.length}>{items.map((item, i) => <button type="button" key={item.id} className={`srt-pick${current === item.id ? " is-current" : placement[item.id] ? " is-placed" : ""}`} aria-pressed={current === item.id} disabled={!enabled} onClick={() => setPicked(item.id)}>
       <PortraitCard item={item} look={look} assetUrl={assetUrl} index={i} alt={false} /><i className="srt-cap"><b>{item.name}</b>{item.title && <span>{item.title}</span>}</i></button>)}</div>
     {say(current ? `${quoted(items.find((i) => i.id === current)!)}: выберите категорию` : "Всё разложено, нажмите «Готово»")}
     <div className="srt-slots" data-count={categories.length}>{categories.map((c) => {
       const inside = items.filter((item) => placement[item.id] === c.id);
-      return <button type="button" key={c.id} className={`srt-slot${inside.length ? " is-full" : ""}`} style={{ ...toneOf(l, c), "--fit": `${fitSize(c.label, categories.length > 4 ? 58 : 150, look)}px` } as CSSProperties} disabled={!enabled || !current} onClick={() => drop(c.id)} aria-label={`${c.label}${inside.length ? `: ${inside.map((i) => i.name).join(", ")}` : ""}`}>
+      return <button type="button" key={c.id} className={`srt-slot${inside.length ? " is-full" : ""}`} style={{ ...toneOf(l, c), "--fit": `${even >= 14 ? even : fitSize(c.label, categories.length > 4 ? 58 : 150, look)}px` } as CSSProperties} disabled={!enabled || !current} onClick={() => drop(c.id)} aria-label={`${c.label}${inside.length ? `: ${inside.map((i) => i.name).join(", ")}` : ""}`}>
         <CategoryIcon category={c} size={30} assetUrl={assetUrl} /><strong>{c.label}</strong>{inside.length > 0 && <span className="srt-inside">{inside.length === 1 && <em>{shortName(inside[0]!)}</em>}{inside.map((item) => <Thumb key={item.id} item={item} look={look} assetUrl={assetUrl} />)}</span>}</button>;
     })}</div></>;
 }

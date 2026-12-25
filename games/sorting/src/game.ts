@@ -5,7 +5,7 @@ import { buildFinale, type Finale, type PlayedRound, type PublicItem } from "./f
 import { SORTING_GUIDE } from "./guide";
 import { SORTING_INFO, SORTING_PROMPT_EXAMPLES, SORTING_TUNING, summarizeSortingConfig } from "./information";
 import { SORTING_PRESETS } from "./presets";
-import { cardsOf, checkRules, rulesSchema, TONES, ICONS, visualSchema, type Block, type Category, type Item, type SortingRules, type SortingVisual } from "./rules";
+import { cardsOf, checkRules, rulesSchema, sortSteps, TONES, ICONS, visualSchema, type Block, type Category, type Item, type SortBlock, type SortingRules, type SortingVisual } from "./rules";
 import { ABSENT_MS, COUNTDOWN_MS, FINALE_OPEN_MS, NEXT_GUARD_MS, revealMs, UNDO_MS, type RevealShape } from "./timing";
 
 const key = z.string().min(1).max(60);
@@ -37,7 +37,7 @@ export type SortingControl = { type: "presence"; seat: number; online: boolean }
 export type SortingPhase = "choose" | "countdown" | "reveal" | "review" | "finale";
 export type RoundState = "open" | "done" | "skipped";
 export type PublicBlock = { id: string; title: string } & (
-  | { mode: "sort"; categories: Category[] }
+  | { mode: "sort"; categories: Category[]; reveal: SortBlock["reveal"] }
   | { mode: "pick"; pick: number; ordered: boolean }
   | { mode: "line" });
 
@@ -104,7 +104,7 @@ export function publicItem(c: Item): PublicItem {
 }
 function publicBlock(b: Block): PublicBlock {
   const base = { id: b.id, title: b.title };
-  return b.mode === "sort" ? { ...base, mode: "sort", categories: b.categories.map((c) => ({ ...c })) }
+  return b.mode === "sort" ? { ...base, mode: "sort", categories: b.categories.map((c) => ({ ...c })), reveal: b.reveal }
     : b.mode === "pick" ? { ...base, mode: "pick", pick: b.pick, ordered: b.ordered } : { ...base, mode: "line" };
 }
 const record = (s: SortingState) => s.rounds[s.round - 1]!;
@@ -173,15 +173,15 @@ function applyAction(s: SortingState, seat: number, action: ParsedAction, ctx: C
     if (action.type === "place") {
       if (!Object.hasOwn(own.placement, action.item)) return actionError("unknown_item", "Такой карточки нет в раунде");
       if (action.category !== null && !known(action.category)) return actionError("unknown_category", "Нет такой категории");
-      choice = { mode: "sort", placement: put(own.placement, action.item, action.category, b.categories) };
+      choice = { mode: "sort", placement: put(own.placement, action.item, action.category, b) };
     } else {
       const fresh = emptyChoice(b, items) as Extract<Choice, { mode: "sort" }>;
       for (const { item, category } of action.placements) {
         if (!Object.hasOwn(fresh.placement, item)) return actionError("unknown_item", "Такой карточки нет в раунде");
         if (!known(category)) return actionError("unknown_category", "Нет такой категории");
-        fresh.placement = put(fresh.placement, item, category, b.categories);
+        fresh.placement = put(fresh.placement, item, category, b);
       }
-      if (!isComplete(fresh)) return incomplete("Разложите каждую карточку; в категорию capacity one помещается только одна");
+      if (!isComplete(fresh)) return incomplete(b.reveal === "category" ? "Разложите каждую карточку: в категории capacity one ровно по одной, в остальные только лишние" : "Разложите каждую карточку; в категорию capacity one помещается только одна");
       choice = fresh; ready = true;
     }
   }
@@ -245,7 +245,7 @@ function applyControl(s: SortingState, raw: unknown, ctx: GameControlContext<Sor
 
 const shapeOf = (s: SortingState): RevealShape => {
   const b = block(s);
-  return { mode: b.mode, ordered: b.mode === "pick" && b.ordered && b.pick > 1, pick: b.mode === "pick" ? b.pick : 1, items: record(s).items.length, seats: s.online.length };
+  return { mode: b.mode, ordered: b.mode === "pick" && b.ordered && b.pick > 1, pick: b.mode === "pick" ? b.pick : 1, items: b.mode === "sort" ? sortSteps(b, record(s).items.length) : record(s).items.length, seats: s.online.length };
 };
 function phaseEnds(s: SortingState): number | null {
   if (s.phase === "countdown") return s.since + COUNTDOWN_MS;
@@ -303,8 +303,8 @@ function randomChoice(s: SortingState, ctx: Ctx): SortingAction {
   if (b.mode === "pick") return { type: "pick", round: s.round, order: ctx.rng.shuffle(items).slice(0, b.pick), ready: true };
   const free = ctx.rng.shuffle(b.categories.filter((c) => c.capacity === "one").map((c) => c.id));
   const any = b.categories.filter((c) => c.capacity === "any").map((c) => c.id);
-  return { type: "sort", round: s.round, placements: items.map((item) => ({ item,
-    category: free.length && (!any.length || ctx.rng.next() < .5) ? free.shift()! : ctx.rng.pick(any) })) };
+  return { type: "sort", round: s.round, placements: items.map((item, i) => ({ item,
+    category: free.length && (!any.length || (b.reveal === "category" && items.length - i <= free.length) || ctx.rng.next() < .5) ? free.shift()! : ctx.rng.pick(any) })) };
 }
 
 function plan(rules: SortingRules, seats: number, shuffle: (ids: string[]) => string[]): RoundRecord[] {
@@ -326,7 +326,7 @@ function playerForm(v: SortingView): PlayerActionForm {
     fields: { round: v.round, line: { type: "integer", minimum: 0, maximum: LINES.length - 1 }, ready: true } };
   if (b.mode === "pick") return { type: "pick", description: `${v.title}. Выберите карточек: ${b.pick}, без повторов.${b.ordered && b.pick > 1 ? " Порядок — это места, первая карточка на первом." : ""}`,
     fields: { round: v.round, order: { type: "array", minItems: b.pick, maxItems: b.pick, uniqueItems: true, items: { enum: ids } }, ready: true } };
-  return { type: "sort", description: "Разложите каждую карточку раунда ровно один раз: персонажа или произведение, см. items[].kind. В категорию capacity one помещается только одна.",
+  return { type: "sort", description: "Разложите каждую карточку раунда ровно один раз: персонажа или произведение, см. items[].kind. В категорию capacity one помещается только одна." + (b.reveal === "category" ? " Все категории capacity one должны быть заполнены, в остальные идут только лишние карточки." : ""),
     fields: { round: v.round, placements: { type: "array", minItems: ids.length, maxItems: ids.length, items: { type: "object", additionalProperties: false,
       required: ["item", "category"], properties: { item: { enum: ids }, category: { enum: b.categories.map((c) => c.id) } } } } } };
 }

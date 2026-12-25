@@ -1,7 +1,7 @@
 import type { MatchView } from "@asobiba/sdk";
 import { useEffect, useMemo, useState } from "react";
 import type { SortingView } from "../game";
-import type { SortingRules } from "../rules";
+import { sortSteps, type SortingRules } from "../rules";
 import { schedule, type Beat } from "../timing";
 
 /** The game clock of the server. It stands still while the match is paused. */
@@ -26,7 +26,7 @@ export const clock = (left: number) => `${Math.floor(left / 60)}:${String(left %
 
 /** What a reveal shows after its first `passed` beats. */
 export interface Stage {
-  /** sort: the card in front. */
+  /** sort: the card in front or, by category, the category being opened. */
   item: number;
   /** Seats whose choice is open; in `sort` — for the card in front. */
   open: number[];
@@ -53,8 +53,8 @@ const passedAt = (beats: Beat[], elapsed: number) => { const next = beats.findIn
 
 export function useReveal(match: MatchView, tempo: SortingRules["tempo"], clockOffset: number): { stage: Stage; beats: Beat[] } {
   const view = match.game as SortingView, { block, items, players, revealStartedAt } = view, start = revealStartedAt ?? 0;
-  const ordered = block.mode === "pick" && block.ordered && block.pick > 1, pick = block.mode === "pick" ? block.pick : 1;
-  const { beats } = useMemo(() => schedule(tempo, { mode: block.mode, ordered, pick, items: items.length, seats: players.length }), [tempo, block.mode, ordered, pick, items.length, players.length]);
+  const ordered = block.mode === "pick" && block.ordered && block.pick > 1, pick = block.mode === "pick" ? block.pick : 1, steps = block.mode === "sort" ? sortSteps(block, items.length) : items.length;
+  const { beats } = useMemo(() => schedule(tempo, { mode: block.mode, ordered, pick, items: steps, seats: players.length }), [tempo, block.mode, ordered, pick, steps, players.length]);
   const [passed, setPassed] = useState(() => passedAt(beats, gameNow(match, clockOffset) - start));
   const paused = match.pause?.since, shift = match.clockShiftMs;
   useEffect(() => {

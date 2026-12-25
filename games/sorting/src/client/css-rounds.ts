@@ -232,7 +232,7 @@ export const ROUNDS_CSS = `
 .srt-phone .k-took{flex:none;padding:8px 12px;gap:0}.srt-phone .k-took header>span:last-child{font-size:14px}
 .srt-phone .k-sum{font-size:15px}
 .srt-leader h3{white-space:normal;text-align:center;justify-content:center}
-@media(prefers-reduced-motion:reduce){.k-late,.k-verdict,.k-votes .k-chip,.k-ten article,.k-steps article,.k-field .k-tile,.k-draw *{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.k-late,.k-verdict,.k-turn .srt-portrait,.k-own article,.k-built tbody tr,.k-votes .k-chip,.k-ten article,.k-steps article,.k-field .k-tile,.k-draw *{animation:none!important}}
 .has-next .k-took{padding:7px 16px;gap:5px}.has-next .k-took .k-chip{min-height:34px;font-size:18px}.has-next .k-three .srt-thumb{width:50px;height:50px}.has-next .k-three figure{font-size:15px;gap:2px}.has-next{gap:11px}
 .k-field.is-over .k-lines path{stroke-width:9}.k-field.is-over .k-lines .k-halo{stroke-width:15}
 .k-mini .k-field.is-over .k-lines path{stroke-width:6}.k-mini .k-field.is-over .k-lines .k-halo{stroke-width:10}
@@ -248,6 +248,38 @@ export const ROUNDS_CSS = `
 .k-lane .srt-cat{flex:none;width:var(--label);font-size:var(--fit);white-space:nowrap;overflow-wrap:normal}
 .k-lane .k-votes{flex:1;min-width:0;flex-direction:row;flex-wrap:wrap;margin:0}
 .srt-phone .srt-picks .srt-cap{min-height:40px}
+/* Five cards and an odd category stay centred and full */
+.srt-picks[data-count="5"]{grid-template-columns:repeat(6,minmax(0,1fr))}.srt-picks[data-count="5"] .srt-pick{grid-column:span 2}.srt-picks[data-count="5"] .srt-pick:nth-child(4){grid-column:2/span 2}
+.srt-slots:not([data-count="2"],[data-count="3"],[data-count="4"]) .srt-slot:last-child:nth-child(odd){grid-column:1/-1}
+.srt-slots:not([data-count="2"],[data-count="3"],[data-count="4"]) .srt-slot strong{font-size:min(calc(19px*var(--size)),var(--fit),3.6vw)}
+@media (max-width:389px){.srt-slots:not([data-count="2"],[data-count="3"],[data-count="4"]) .srt-slot{gap:6px;padding-inline:8px}.srt-slots:not([data-count="2"],[data-count="3"],[data-count="4"]) .srt-slot strong{font-size:min(calc(19px*var(--size)),var(--fit),3.4vw)}.srt-slots:not([data-count="2"],[data-count="3"],[data-count="4"]) .srt-slot>.srt-icon{width:24px;height:24px}.srt-slots:not([data-count="2"],[data-count="3"],[data-count="4"]) .srt-inside .srt-thumb{width:28px;height:36px}}
+/* By category: one card of every player, face down until its turn */
+.k-own{position:absolute;left:56px;right:56px;top:112px;bottom:30px;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,330px));justify-content:center;align-content:center;gap:18px 40px}
+.k-own article{display:flex;flex-direction:column;align-items:center;gap:14px;min-width:0;animation:srt-rise .45s cubic-bezier(.2,.8,.3,1) calc(var(--i)*.08s) both}
+.k-turn{width:300px;height:400px}
+.k-turn .srt-portrait{width:100%;height:100%;animation:k-turn .5s cubic-bezier(.2,.9,.3,1) both}
+.k-shut{width:100%;height:100%;display:grid;place-items:center;color:var(--tone);border:4px dashed var(--tone)}
+.k-shut .srt-icon{opacity:.75}
+.k-own h2{height:2.3em;width:100%;text-align:center;font-family:inherit;text-transform:none;font-size:22px;line-height:1.15;font-weight:700;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.k-own .is-agreed .srt-portrait{outline:6px solid var(--tone);outline-offset:4px}
+.k-own>.k-stamp{left:50%;top:46%;translate:-50% 0;font-size:calc(46px*var(--size));padding:10px 30px}
+.k-own.is-crowd{gap:8px 26px;grid-template-columns:repeat(var(--cols),minmax(0,240px))}.k-own.is-crowd article{gap:6px}.k-own.is-crowd .k-turn{width:142px;height:190px}.k-own.is-crowd h2{font-size:16px}.k-own.is-crowd .k-chip{min-height:32px;font-size:17px;padding:0 12px}
+@keyframes k-turn{from{transform:perspective(900px) rotateY(90deg)}to{transform:none}}
+.srt-screen .srt-area.is-built{top:100px;bottom:92px}
+.k-built{width:100%;height:100%;table-layout:fixed;border-collapse:separate;border-spacing:0 8px}
+.k-built thead th{height:44px;padding:0 10px}.k-built thead th:first-child{width:228px}
+.k-built thead .k-chip{min-height:40px;max-width:100%}
+.k-built tbody tr{animation:srt-in .4s ease-out calc(var(--i)*.12s + .1s) both}
+.k-built :is(tbody th,td){background:var(--panel);padding:5px 14px;text-align:left;vertical-align:middle;font-weight:700}
+.k-built tbody th{border-left:8px solid var(--tone);color:var(--tone);font-size:var(--fit);white-space:nowrap}
+.k-built .srt-cat{display:flex;flex-direction:row;align-items:center;gap:12px;font-size:inherit}
+.k-pair{display:flex;align-items:center;gap:14px;min-width:0}.k-pair>span{min-width:0;font-size:19px;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.srt .k-built .srt-thumb{width:62px;height:84px}
+.k-built .is-rest :is(th,td){opacity:.72}.srt .k-built .is-rest .srt-thumb{width:36px;height:48px}.k-built .is-rest .k-pair>span{font-size:16px;-webkit-line-clamp:2}
+.k-built .is-common td{box-shadow:inset 0 0 0 3px var(--tone)}
+.srt-sakura .k-built tbody th{border-radius:20px 0 0 20px}.srt-sakura .k-built td:last-child{border-radius:0 20px 20px 0}
+.srt-manga .k-built :is(tbody th,td){border-block:3px solid var(--line)}.srt-manga .k-built td:last-child{border-right:3px solid var(--line)}
+.k-built:is(.is-many,.is-crowd) .k-pair{justify-content:center}.k-built:is(.is-many,.is-crowd) .k-pair>span{display:none}.k-built:is(.is-many,.is-crowd) :is(td,thead th){padding-inline:4px;text-align:center}.k-built.is-crowd .k-chip{font-size:15px;padding:0 6px}
 /* Without a room full of three: fewer or more cards, players and categories */
 .k-best[data-count="2"],.k-best[data-count="3"],.k-best[data-count="4"]{gap:56px}
 .k-best:is([data-count="2"],[data-count="3"],[data-count="4"]) .k-cand{width:220px}
@@ -336,6 +368,18 @@ export const ROUNDS_CSS = `
 .srt-phone .k-one-card .srt-portrait{width:min(46vw,190px);height:auto;aspect-ratio:3/4;margin:0 auto}
 .srt-phone .k-one-card h2{margin-top:8px;width:auto;font-size:calc(21px*var(--size))}
 .srt-phone .k-stamp{font-size:calc(22px*var(--size));padding:5px 14px;left:50%;top:18px;transform:translateX(-50%) rotate(-5deg);animation:none}
+.srt-phone .k-own{position:relative;left:auto;right:auto;top:auto;bottom:auto;grid-template-columns:repeat(min(var(--n),4),minmax(0,1fr));gap:14px 10px;padding:6px 6px 0}
+.srt-phone .k-own article{gap:8px}.srt-phone .k-own .k-chip{max-width:100%;min-height:28px;padding:0 8px;font-size:13px}
+.srt-phone .k-own .k-turn{width:100%;height:auto;aspect-ratio:3/4;max-width:200px}.srt-phone .k-own h2{font-size:13px;height:3.5em;-webkit-line-clamp:3}
+.srt-phone .k-shut{border-width:2px}.srt-phone .k-shut .srt-icon{width:42px;height:42px}.srt-phone .k-own .is-agreed .srt-portrait{outline-width:3px;outline-offset:2px}
+.srt-phone .k-own>.k-stamp{translate:none;font-size:calc(24px*var(--size));padding:5px 14px;top:34%}
+.srt-phone .k-built{height:auto;border-spacing:0 5px}.srt-phone .k-built thead th{height:34px;padding:0 3px}.srt-phone .k-built thead th:first-child{width:76px}
+.srt-phone .k-built .k-chip{min-height:28px;font-size:12px;padding:0 6px}
+.srt-phone .k-built :is(tbody th,td){padding:6px 4px;text-align:center}.srt-phone .k-built tbody th{border-left-width:4px;font-size:var(--fit-phone)}
+.srt-phone .k-built .srt-cat{flex-direction:column;gap:3px}.srt-phone .k-built .srt-cat .srt-icon{width:22px;height:22px}
+.srt-phone .k-pair{flex-direction:column;gap:4px;justify-content:center}.srt-phone .k-pair>span{font-size:11.5px;max-width:100%;overflow-wrap:anywhere}
+.srt.srt-phone .k-built .srt-thumb{width:44px;height:60px}.srt.srt-phone .k-built .is-rest .srt-thumb{width:30px;height:40px}.srt-phone .k-built .is-rest .k-pair>span{font-size:11px}
+.srt-phone .k-built.is-crowd thead th:first-child{width:58px}.srt.srt-phone .k-built.is-crowd .srt-thumb{width:28px;height:38px}.srt-phone .k-built.is-crowd .k-chip{font-size:10px;padding:0 2px}
 .srt-phone .k-lanes{position:static;height:auto;grid-template-rows:none;gap:8px}
 .srt-phone .k-lanes.is-two{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .srt-phone .k-lane{min-height:54px;padding:6px 12px;gap:10px}
@@ -376,6 +420,12 @@ export const ROUNDS_CSS = `
 .srt-phone .k-sheet{left:50%;right:auto;width:560px;margin-left:-280px}
 }
 @media (orientation:portrait) and (max-height:740px){
+/* A short phone: the button stays on the screen */
+.srt-phase-choose.srt-mode-sort{gap:8px;padding-block:10px}.srt-phase-choose.srt-mode-sort h1{font-size:24px}
+.srt-phase-choose .srt-picks:is([data-count="5"],[data-count="6"]){flex-basis:220px;min-height:200px;gap:8px 10px}
+.srt-phase-choose .srt-picks:is([data-count="5"],[data-count="6"]) .srt-cap{min-height:30px}.srt-phase-choose .srt-picks:is([data-count="5"],[data-count="6"]) .srt-cap span{display:none}
+.srt-phase-choose .srt-picks:is([data-count="5"],[data-count="6"]) b{font-size:13px}
+.srt-phase-choose .srt-slots:not([data-count="2"],[data-count="3"],[data-count="4"]){gap:6px}.srt-phase-choose .srt-slots:not([data-count="2"],[data-count="3"],[data-count="4"]) .srt-slot{min-height:48px;padding-block:3px}
 .k-one:is([data-count="5"],[data-count="6"]){grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
 }
 @media (orientation:landscape) and (max-height:560px){
@@ -393,6 +443,7 @@ export const ROUNDS_CSS = `
 .srt-hand:is(.srt-phase-reveal,.srt-phase-review).srt-mode-line .k-scroll{display:block}
 .srt-hand.srt-mode-line .k-scroll>.k-mini{float:left;margin:0 20px 0 0}.srt-hand.srt-mode-line .k-scroll>:not(.k-mini){overflow:hidden}.srt-hand.srt-mode-line .k-scroll>*+*+*{margin-top:8px}
 .srt-hand.srt-phase-reveal .k-one-card .srt-portrait{width:min(30vw,160px)}
+.srt-hand.srt-phase-reveal .k-own{grid-column:1/-1;grid-template-columns:repeat(var(--n),minmax(0,150px));gap:10px 24px}.srt-hand.srt-phase-reveal .k-own h2{height:2.3em;-webkit-line-clamp:2}
 .srt-hand:is(.srt-phase-reveal,.srt-phase-review) .k-mini{width:min(46vw,56vh)}
 .srt-hand.srt-phase-finale{max-width:980px;padding-block:8px}.srt-hand.srt-phase-finale .srt-leaders{grid-template-columns:repeat(auto-fit,minmax(150px,200px))}
 .srt .srt-hand .srt-main{min-height:46px;height:46px;padding-block:0}.srt.srt-phone .k-verdict{font-size:calc(20px*var(--size))}
