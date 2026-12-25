@@ -359,6 +359,10 @@ export interface QuizorView {
   remark?: string;
   /** Judging: answers already counted while the AI thinks about the rest. */
   settled?: number;
+  /** Title card: what the quiz costs in general. */
+  overview?: { values: [number, number]; penalty: number; time: "none" | "some" | "all" };
+  /** Title cards and the results: right answers and first places on speed per seat. */
+  totals?: { correct: number; fastest: number }[];
   canEdit?: boolean;
   undo?: { id: number; seat: number; text: string } | null;
   /** The Douga scene playing now, and scenes the client may load early (task 07). */
@@ -3608,6 +3612,11 @@ function view(s: QuizorState, seat: number | null): QuizorView {
   }
   return out;
 }
+function overview(s: QuizorState): NonNullable<QuizorView["overview"]> {
+  const questions = s.rules.rounds.flatMap((r) => r.questions).map((q) => resolveQuestion(s.rules, q.id));
+  const stakes = questions.map((q) => stakesOf(q, q.settings.value)), values = stakes.map((x) => x.value), timed = questions.filter((q) => q.settings.timers.answerSeconds > 0).length;
+  return { values: [Math.min(...values), Math.max(...values)], penalty: Math.max(...stakes.map((x) => x.penalty)), time: !timed ? "none" : timed === questions.length ? "all" : "some" };
+}
 /** What the shared screen and the phones draw on top of the classic view. */
 function screenView(s: QuizorState, seat: number | null, out: QuizorView, open: boolean, current: HistoryEntry | undefined) {
   const before = s.rules.rounds.slice(0, s.round), after = s.rules.rounds.slice(s.round + 1), size = (r: Round) => r.take ?? r.questions.length;
@@ -3620,6 +3629,8 @@ function screenView(s: QuizorState, seat: number | null, out: QuizorView, open: 
   out.remark = s.remarks[remarkKey(s)] ?? "";
   out.canEdit = seat !== null && mayEdit(s, seat);
   out.undo = s.undo && { id: s.undo.id, seat: s.undo.seat, text: s.undo.text };
+  if (s.phase === "intro") out.overview = overview(s);
+  if (s.phase === "intro" || s.phase === "round-reveal" || s.phase === "done") out.totals = s.players.map(({ correct, fastest }) => ({ correct, fastest }));
   if (s.phase === "judging")
     out.settled = Object.entries(s.submissions).filter(([i, sub]) => sub.grade?.correct && !s.pending.some((p) => p.seat === Number(i))).length;
   if (s.phase !== "done") out.controls = ["pause", ...(["answer", "show", "preload"].includes(s.phase) ? ["close"] : ["next"]), ...(s.active && !revealing ? ["skip"] : []), "adjust-score", "regrade", ...(s.undo ? ["undo"] : [])];
@@ -3981,6 +3992,7 @@ export const quizor = defineGame<
   seats: (rules) => rules.players,
   checkRules,
   checkVisual: checkLook,
+  sharedScreen: (config) => config.visual.look !== undefined,
   setup,
   setupNextRound,
   currentSeats: (s) =>

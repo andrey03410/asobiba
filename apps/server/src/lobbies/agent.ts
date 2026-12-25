@@ -9,8 +9,10 @@ const EVENT_LIMIT = 24;
 
 export interface PresenterTask {
   key: string;
-  kind: "grade" | "control";
+  kind: "grade" | "control" | "remark";
   actions: unknown[];
+  /** Commands with free fields. The game checks them itself; the server checks only the type. */
+  forms?: { type: string; description?: string; fields?: Record<string, unknown> }[];
   context: unknown;
 }
 

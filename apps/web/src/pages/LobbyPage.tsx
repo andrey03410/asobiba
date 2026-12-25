@@ -1,5 +1,5 @@
 import type { LobbyAgentCommand, LobbyDto, LobbyMemberDto } from "@asobiba/api";
-import type { Seat } from "@asobiba/sdk";
+import { type Seat, usesSharedScreen } from "@asobiba/sdk";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiRequestError, api, assetUrl, errorMessage } from "../api";
@@ -22,7 +22,10 @@ import { useLobbySocket } from "../useLobbySocket";
 import { plural, useTitle } from "../util";
 
 /** The host outside the seats of such a game is the one screen for everybody. */
-const hasSharedScreen = (lobby: LobbyDto) => Boolean(catalog.get(lobby.gameId)?.sharedScreen);
+const hasSharedScreen = (lobby: LobbyDto) => {
+  const game = catalog.get(lobby.gameId);
+  return game !== undefined && usesSharedScreen(game, lobby.config);
+};
 
 function ScreenIcon({ size }: { size: number }) {
   return (
@@ -593,8 +596,8 @@ export function LobbyPage() {
             <h2>{isScreen ? "Это окно — общий экран" : "Вы играете с этого устройства"}</h2>
             <p className="muted">
               {isScreen
-                ? "Раскрытие идёт здесь, телефоны ждут. Управление спрятано: клавиша M или кнопка в правом нижнем углу, когда двигается мышь."
-                : "Раунд ждёт и вашего выбора, раскрытие идёт у каждого. Если играете с телефонов, сделайте это окно общим экраном."}
+                ? "Игра идёт здесь, телефоны отвечают. Управление спрятано: клавиша M или кнопка в правом нижнем углу, когда двигается мышь."
+                : "Партия ждёт и вашего ответа, всё видно у каждого. Если играете с телефонов, сделайте это окно общим экраном."}
             </p>
             <button
               type="button"

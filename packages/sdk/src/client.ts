@@ -61,6 +61,18 @@ export interface StageMenu {
   playAgain?: () => void;
   /** A command is on its way to the server. */
   busy: boolean;
+  /** The AI presenter of this lobby, when it has one. */
+  presenter?: StagePresenter;
+}
+
+/** An own HUD explains a lost AI presenter itself. Commands are for the host. */
+export interface StagePresenter {
+  online: boolean;
+  /** Wait for the AI: the match goes on as soon as it is back. */
+  wait?: () => void;
+  waiting?: boolean;
+  /** Go on without the AI, when the quiz allows it. */
+  algorithm?: () => void;
 }
 
 export interface StageFullscreen {
@@ -83,6 +95,8 @@ export interface PreviewTarget {
   id: string;
 }
 
+export type StageHud = "board" | "own";
+
 export interface GameClient<Component = unknown, Icon = unknown> {
   gameId: string;
   /**
@@ -90,9 +104,9 @@ export interface GameClient<Component = unknown, Icon = unknown> {
    * "own" — no bar and no pause card: the board draws everything and opens the site's
    * panels through `BoardProps.stageMenu`.
    */
-  stageHud?: "board" | "own";
+  stageHud?: StageHud | ((config: ConfigDocument, controlRole?: "host" | "presenter") => StageHud | undefined);
   /** The board shows the outcome itself: no common result card on the stage. */
-  stageResult?: "board";
+  stageResult?: "board" | ((config: ConfigDocument, controlRole?: "host" | "presenter") => "board" | undefined);
   /** Public breakdown rendered in the common result card. */
   resultSummary?(match: MatchView, config: ConfigDocument): { seat: number; label: string; detail: string }[];
   Board: Component;
