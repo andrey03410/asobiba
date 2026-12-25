@@ -355,3 +355,104 @@ describe("Quizor looks check the quiz they are given", () => {
     expect(issues(quiz([{ id: "q1", fields: [{ id: "a", type: "oral", settings: { judge: "vote" } }] }]))).toEqual(["look_field"]);
   });
 });
+
+describe("Quizor on a shared screen: review findings", () => {
+  const buzz = (extra: object = {}, question: object = {}) => quiz([text("q1", "Земля", question)], { mode: "buzz", judge: "assisted", ...extra });
+  const press = (t: ReturnType<typeof start>, seat: number) => { t.act(seat, { type: "buzz", reactionMs: 0 }); t.wait(400); expect(t.view().answering).toBe(seat); };
+
+  it("keeps the clock of the one who answers when a picture ends", () => {
+    const t = start(buzz({ timers: { answerSeconds: 0, buzzSeconds: 10 } }, { blocks: [{ ...image, durationSeconds: 5 }] }), { seats: 2 });
+    t.next(); if (t.view().phase === "preload") t.host({ type: "screen-ready", questionId: "q1" });
+    press(t, 0); const { deadline } = t.view();
+    t.wait(5000);
+    expect(t.view()).toMatchObject({ phase: "answer", answering: 0, deadline });
+    t.wait(6000);
+    expect(t.view().answering).toBeNull();
+  });
+
+  it("stops the clock of the question while one answers and the judge thinks", () => {
+    const t = start(buzz({ timers: { answerSeconds: 20, buzzSeconds: 15 } }), { seats: 3, ai: true });
+    t.next(); t.wait(15_000); press(t, 0);
+    const left = 20_000 - 15_000 - 402;
+    t.wait(10_000);
+    expect(t.view()).toMatchObject({ phase: "answer", answering: 0 });
+    t.answer(0, { a: "Марс" }); t.wait(60_000);
+    expect(t.view().phase).toBe("judging");
+    expect(t.control("host", { type: "extend-timer", seconds: 30 }).ok).toBe(false);
+    expect(t.control("presenter", { type: "verdict", questionId: "q1", grades: [{ seat: 0, fieldId: "a", grade: "miss", reason: "Нет" }], remark: "Нет, это Земля!" })).toEqual({ ok: true });
+    expect(t.view(1)).toMatchObject({ phase: "answer", answering: null, remark: "" });
+    expect(t.view().deadline! - t.at).toBeGreaterThan(left - 100);
+    expect(JSON.stringify(t.view(1))).not.toContain("Земля");
+    press(t, 1); t.answer(1, { a: "Земля" });
+    expect(t.view().phase).toBe("reveal"); expect(t.scores()).toEqual([-100, 100, 0]);
+    expect(t.task()).toMatchObject({ kind: "remark" });
+    expect(t.replay()).toEqual(t.view());
+  });
+
+  it("gives more time to the one who answers, not to the question", () => {
+    const t = start(buzz({ timers: { answerSeconds: 120, buzzSeconds: 10 } }), { seats: 2 });
+    t.next(); press(t, 0); const before = t.view().deadline!;
+    t.host({ type: "extend-timer", seconds: 30 });
+    expect(t.view().deadline).toBe(before + 30_000);
+    t.answer(0, { a: "Совсем не то" });
+    expect(t.view().deadline! - t.at).toBeGreaterThan(115_000);
+  });
+
+  it("does not make or lose points in repeated decisions when the score stops at zero", () => {
+    const t = start(quiz([pick("q1")], { penalty: 100, allowNegative: false }));
+    t.next(); t.answer(0, { a: "yes" }); t.answer(1, { a: "no" });
+    expect(t.scores()).toEqual([100, 0]);
+    for (const grade of ["miss", "correct", "miss", "correct"]) t.host({ type: "regrade", questionId: "q1", seat: 0, grade });
+    expect(t.scores()).toEqual([100, 0]);
+    t.host({ type: "adjust-score", seat: 1, delta: 100 }); t.host({ type: "adjust-score", seat: 1, delta: -100 }); t.host({ type: "undo" });
+    expect(t.scores()).toEqual([100, 100]);
+  });
+
+  it("leaves the bonuses alone when the same decision is pressed again", () => {
+    const t = start(quiz([pick("q1")], { bonuses: { speed: "rank", rankPoints: [30, 10] } }));
+    t.next(); t.answer(0, { a: "yes" }); t.answer(1, { a: "no" });
+    expect(t.scores()).toEqual([130, 0]);
+    t.host({ type: "regrade", questionId: "q1", seat: 0, grade: "correct" });
+    expect(t.scores()).toEqual([130, 0]); expect(t.view().undo).toBeNull();
+  });
+
+  it("does not let a rejected answer be changed after the question opened to the others", () => {
+    const t = start(quiz([text("q1", "Земля")], { recipient: "owner", interceptionMode: "secret", interception: true }), { seats: 3 });
+    t.next(); const owner = t.view().eligible[0]!;
+    t.answer(owner, { a: "Совсем не то" });
+    expect(t.view().phase).toBe("answer"); expect(t.view(owner).canEdit).toBe(false);
+    expect(t.match.dispatch(owner, { type: "edit" }, ++t.at)).toMatchObject({ ok: false });
+  });
+
+  it("believes an exact right answer that looks like a wrong variant", () => {
+    const question = { id: "q1", prompt: "Кто пилот?", fields: [{ id: "a", type: "text", answers: [{ text: "Синдзи" }], wrong: [{ text: "Синдзо" }] }] };
+    const t = start(quiz([question], { judge: "assisted", penalty: 50 }));
+    t.next(); t.answer(0, { a: "Синдзи" }); t.answer(1, { a: "Синдзо" });
+    expect(t.view().phase).toBe("reveal"); expect(t.scores()[0]).toBe(100); expect(t.scores()[1]).toBeLessThan(0);
+  });
+
+  it("does not fine spaces", () => {
+    const t = start(quiz([text("q1", "Кира")], { penalty: 50 }));
+    t.next(); t.answer(0, { a: "   " }); t.answer(1, { a: "Эл" });
+    expect(t.scores()).toEqual([0, -50]);
+  });
+
+  it("does not tell the results between rounds when the scores are kept for the end", () => {
+    const t = start({ defaults: { scoreVisibility: "final" }, rounds: ["one", "two"].map((id) => ({ id, title: id, questions: [pick(id)] })) });
+    t.next(); t.answer(0, { a: "yes" }); t.answer(1, { a: "no" }); t.next();
+    expect(t.view().phase).toBe("intro"); expect(t.view().totals).toBeUndefined(); expect(t.view().players[0]!.score).toBeNull();
+    t.host({ type: "adjust-score", seat: 0, delta: 100 });
+    expect(t.view().undo!.text).not.toContain("100");
+  });
+
+  it("corrects an answer by the price it was given for", () => {
+    const t = start(quiz([text("q1", "Земля", { blocks: ["а", "б", "в"].map((x) => ({ type: "text", text: x, durationSeconds: 5 })) })], { judge: "assisted", blockValues: [300, 200, 100] }), { seats: 2, ai: true });
+    t.next(); const price = t.view().stakes!.value;
+    t.answer(0, { a: "Планета людей" }); t.wait(12_000);
+    expect(t.view().stakes!.value).toBeLessThan(price);
+    t.answer(1, { a: "Земля" });
+    t.control("presenter", { type: "verdict", questionId: "q1", grades: [{ seat: 0, fieldId: "a", grade: "miss", reason: "Нет" }] });
+    t.host({ type: "regrade", questionId: "q1", seat: 0, grade: "correct" });
+    expect(t.scores()[0]).toBe(price);
+  });
+});

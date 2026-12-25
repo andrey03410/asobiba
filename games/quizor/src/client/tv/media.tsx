@@ -5,13 +5,14 @@ import { blockDuration, type Block } from "../../rules";
 import { Content } from "../Blocks";
 
 interface Placed { block: Block; startedAt: number; active: boolean }
+const flat = (blocks: Block[]): Block[] => blocks.flatMap((b) => (b.type === "group" ? flat(b.blocks ?? []) : [b]));
 /** Blocks on the screen with their own start: a finished one keeps its place in time. */
 function placed(blocks: Block[], index: number, startedAt: number): Placed[] {
   let at = startedAt - blocks.slice(0, index).reduce((sum, b) => sum + blockDuration(b), 0);
   return blocks.flatMap((block, i) => {
     const own = { startedAt: at, active: i === index };
     at += blockDuration(block);
-    return block.type === "group" ? (block.blocks ?? []).map((b) => ({ ...own, block: b })) : [{ ...own, block }];
+    return flat([block]).map((b) => ({ ...own, block: b }));
   });
 }
 export interface Shown {

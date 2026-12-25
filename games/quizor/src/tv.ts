@@ -37,13 +37,26 @@ export function hostGrade(settings: Settings, stakes: Stakes, grade: HostGrade):
 }
 
 const blank = (value: AnswerValue | undefined) => value === undefined || value === null || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && value.every((v) => !String(v).trim()));
+type Variant = { text: string; keywords: boolean; strictness?: Settings["strictness"]; grade: string };
+const sameText = (value: string, variants: Variant[], settings: Settings) =>
+  variants.some((v) => matchesText(value, { ...v, strictness: v.strictness === "literal" ? "literal" : "exact" }, settings).matches);
+/** An exact right answer beats a wrong variant that only looks like it: «Синдзи» is not a typo in «Синдзо». */
+export function trustExact(question: ResolvedQuestion, answers: Record<string, AnswerValue>): ResolvedQuestion {
+  return { ...question, fields: question.fields.map((f) => {
+    const { field, settings } = f, answer = answers[field.id];
+    if (field.type !== "text" || typeof answer !== "string" || !sameText(answer, field.answers, settings) || sameText(answer, field.wrong, settings)) return f;
+    return { ...f, field: { ...field, wrong: [] } };
+  }) };
+}
+/** Spaces are not an answer: an empty field costs nothing. No options at all may be a real answer of a multi. */
+export const withoutBlanks = ({ fields }: ResolvedQuestion, answers: Record<string, AnswerValue>) =>
+  Object.fromEntries(Object.entries(answers).filter(([id, value]) => !blank(value) || fields.some((f) => f.field.id === id && f.field.type === "multi")));
 /** Nothing to interpret: the algorithm may answer for this field alone. */
 export function isCertain({ field, settings }: ResolvedField, answer: AnswerValue | undefined): boolean {
   if (blank(answer)) return true;
   if (field.type === "oral") return false;
   if (field.type !== "text" && field.type !== "list") return true;
-  const same = (value: string, variants: { text: string; keywords: boolean; strictness?: Settings["strictness"]; grade: string }[]) =>
-    variants.some((v) => matchesText(value, { ...v, strictness: v.strictness === "literal" ? "literal" : "exact" }, settings).matches);
+  const same = (value: string, variants: Variant[]) => sameText(value, variants, settings);
   if (field.type === "text") return typeof answer === "string" && same(answer, [...field.answers, ...field.wrong]);
   return Array.isArray(answer) && answer.every((item) => !item.trim() || field.items.some((i) => same(item, i.answers)));
 }

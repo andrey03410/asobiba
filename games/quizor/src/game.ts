@@ -45,7 +45,7 @@ import {
   type QuizorVisual,
 } from "./visual";
 import { PRESETS } from "./presets";
-import { answerLine, checkLook, hostGrade, isCertain, penaltyOf, solutionOf, stakesOf, type Solution, type Stakes } from "./tv";
+import { answerLine, checkLook, hostGrade, isCertain, penaltyOf, solutionOf, stakesOf, trustExact, withoutBlanks, type Solution, type Stakes } from "./tv";
 import { attachVideo, quizorVideo, type PollSummary } from "./video";
 import { QUIZOR_GUIDE } from "./guide";
 
@@ -272,6 +272,8 @@ export interface PublicPlayer {
 export interface Submission {
   reviewed?: boolean;
   priorAttemptOnly?: boolean;
+  /** The answer opened the question to the others, so it cannot be taken back. */
+  final?: boolean;
   answers: Answers;
   submittedAt: number;
   value: number;
@@ -288,6 +290,8 @@ export interface PublicAnswer {
   fields: FieldGrade[];
   /** Who decided, when it was not the algorithm alone. */
   by?: Judge;
+  /** The price this seat played for, when it differs from the question's. */
+  stakes?: Stakes;
   /** Shared screen: the answer in one line. */
   text?: string;
 }
@@ -447,6 +451,8 @@ export interface QuizorState {
   judgingSeat: number | null;
   judgingAutoFilled: number[];
   judgingQuestionDeadline: number | null;
+  /** Time left for the question while one seat holds the button on a shared screen. */
+  heldMs: number | null;
   judgingBlockDeadline: number | null;
   personalClosed: number[];
   firstSeat: number;
@@ -661,12 +667,25 @@ const screenLeads = (s: QuizorState) => Boolean(s.screen?.shared && s.screen.onl
 /** The shared screen names one price of a mistake, so extra wrong options do not add a hidden one. An authored "fail" keeps its loss. */
 const mistake = (s: QuizorState, grade: { grade: string; points: number }) =>
   s.screen && grade.grade === "miss" && grade.points < 0 ? 0 : grade.points;
+/** On the shared screen the one who was first plays by their own clock, and the question's one waits for them and for the judge. */
+const holdsButton = (s: QuizorState) => s.screen !== null && s.answering !== null;
+function holdClock(s: QuizorState) {
+  if (!s.screen || s.questionDeadline === null) return;
+  s.heldMs = Math.max(0, s.questionDeadline - s.now);
+  s.questionDeadline = null;
+}
+function resumeClock(s: QuizorState) {
+  if (s.heldMs === null) return;
+  s.questionDeadline = s.now + s.heldMs;
+  s.heldMs = null;
+}
+const decisionOf = (a: PublicAnswer) => a.correct ? "correct" : a.points > 0 ? "partial" : "miss";
 const stepOf = (s: QuizorState) =>
   JSON.stringify([s.round, s.roundId, s.played.length, s.phase === "show" ? "answer" : s.phase, s.attemptCounts]);
 const remarkKey = (s: QuizorState) => s.phase === "intro" ? `round:${s.roundId}` : `question:${s.active?.question.id}`;
 const mayEdit = (s: QuizorState, seat: number) =>
   Boolean(s.active) && (s.phase === "answer" || s.phase === "show") && s.submissions[seat] !== undefined &&
-  settings(s).mode !== "buzz" && s.players[seat]!.online && !s.personalClosed.includes(seat) &&
+  settings(s).mode !== "buzz" && !s.submissions[seat]!.grade && !s.submissions[seat]!.final && s.players[seat]!.online && !s.personalClosed.includes(seat) &&
   (settings(s).editable || (s.screen !== null && s.active!.provenance.editable === "game"));
 function presenterAssignment(s: QuizorState): "chooser" | "recipient" | null {
   if (s.presenterAssigned) return null;
@@ -979,6 +998,7 @@ function resolvePendingVotes(s: QuizorState) {
 function beginContent(s: QuizorState) {
   s.completedBlockMs = {};
   s.questionDeadline = null;
+  s.heldMs = null;
   s.phase = "preload";
   s.ready = [];
   s.blockIndex = -1;
@@ -990,7 +1010,8 @@ function beginContent(s: QuizorState) {
 }
 function showNext(s: QuizorState) {
   if (!s.active) return;
-  s.deadline = s.answerOpenedAt === null ? null : s.questionDeadline;
+  // The next block must not take the clock away from the player who holds the button.
+  if (!holdsButton(s)) s.deadline = s.answerOpenedAt === null ? null : s.questionDeadline;
   s.ready = [];
   finishBlock(s, "shared", s.blockIndex, s.blockStartedAt);
   if (settings(s).pacing === "self") {
@@ -1600,7 +1621,7 @@ function closeQuestion(s: QuizorState, ctx: Ctx, deferScoring = false) {
     q.settings.value = sub.value;
     for (const f of q.fields)
       if (f.field.settings?.value === undefined) f.settings.value = sub.value;
-    sub.grade = judgeQuestion(q, sub.answers, peers);
+    sub.grade = judgeQuestion(s.screen ? trustExact(q, sub.answers) : q, sub.answers, peers);
     for (const f of q.fields) {
       const judge = f.settings.judge;
       const g = sub.grade.fields.find((g) => g.fieldId === f.field.id)!;
@@ -1670,6 +1691,7 @@ function resumeJudgedBuzz(s: QuizorState): boolean {
       ? "show"
       : "answer";
   s.questionDeadline = s.judgingQuestionDeadline;
+  resumeClock(s);
   s.deadline = s.questionDeadline;
   s.blockDeadline =
     s.phase === "show" && s.judgingBlockDeadline !== null
@@ -1787,7 +1809,10 @@ function finishScores(s: QuizorState, ctx: Ctx) {
       : Math.max(0, before + points);
     answer.points = p.score - before;
     if (sub.grade) sub.grade.points = answer.points;
-    if (s.screen) answer.text = answerLine(s.active.fields.map((f) => f.field), answer.answers);
+    if (s.screen) {
+      answer.text = answerLine(s.active.fields.map((f) => f.field), answer.answers);
+      if (sub.value !== cost(s)) answer.stakes = stakesOf(s.active, sub.value);
+    }
   }
   if (correct[0]) s.players[correct[0].seat].fastest++;
   if (!s.finalStarted) {
@@ -1960,6 +1985,7 @@ function setup(ctx: SetupContext<QuizorRules>): QuizorState {
     judgingSeat: null,
     judgingAutoFilled: [],
     judgingQuestionDeadline: null,
+    heldMs: null,
     judgingBlockDeadline: null,
     personalClosed: [],
     firstSeat: ctx.firstSeat,
@@ -2181,6 +2207,7 @@ function wake(state: QuizorState, ctx: Ctx): QuizorState {
       .sort((a, b) => a.reactionMs - b.reactionMs || a.seat - b.seat);
     if (candidates[0]) {
       s.answering = candidates[0].seat;
+      holdClock(s);
       setDeadline(s, settings(s).timers.buzzSeconds);
       event(s, "Кнопка получена", s.answering);
     }
@@ -2212,7 +2239,8 @@ function wake(state: QuizorState, ctx: Ctx): QuizorState {
         settings(s).interception &&
         s.eligible.some((i) => !s.submissions[i])
       ) {
-        s.deadline = null;
+        resumeClock(s);
+        s.deadline = s.screen ? s.questionDeadline : null;
         s.buzzes = [];
         return s;
       }
@@ -2495,6 +2523,7 @@ function applyAction(
   if (action.type === "answer" || action.type === "draft") {
     if (!canAnswer(s, seat) || !validateAnswers(s, action.answers))
       return fail();
+    if (s.screen) action.answers = withoutBlanks(s.active!, action.answers);
     if (action.type === "draft") {
       s.drafts[seat] = action.answers;
       return s;
@@ -2511,7 +2540,7 @@ function applyAction(
       const q = structuredClone(s.active!);
       q.settings.value = cost(s);
       const grade = judgeQuestion(
-        q,
+        s.screen ? trustExact(q, action.answers) : q,
         action.answers,
         Object.values(s.submissions).map((x) => x.answers),
       );
@@ -2538,6 +2567,7 @@ function applyAction(
         s.answering = null;
         s.buzzes = [];
         s.buzzDeadline = null;
+        resumeClock(s);
         s.deadline = s.questionDeadline;
         if (s.eligible.every((i) => !!s.submissions[i])) closeQuestion(s, ctx);
       }
@@ -2550,7 +2580,7 @@ function applyAction(
     ) {
       const q = s.active!;
       const candidate = judgeQuestion(
-        q,
+        s.screen ? trustExact(q, action.answers) : q,
         action.answers,
         Object.values(s.submissions).map((x) => x.answers),
       );
@@ -2562,6 +2592,7 @@ function applyAction(
         !q.question.special &&
         alive(s).some((i) => !s.eligible.includes(i));
       if (canIntercept) {
+        if (s.screen) s.submissions[seat].final = true;
         s.eligible = alive(s);
         s.active!.settings.mode = cfg.interceptionMode;
         s.answering = null;
@@ -2806,12 +2837,15 @@ function applyAction(
 }
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 /** Moves a score by the host's hand and remembers the way back. */
-function correct(s: QuizorState, seat: number, points: number, text: string, questionId: string | null = null, before: PublicAnswer | null = null) {
+function correct(s: QuizorState, seat: number, points: number, describe: (delta: number) => string, questionId: string | null = null, before: PublicAnswer | null = null): number {
   const player = s.players[seat], from = player.score;
-  player.score = settings(s).allowNegative ? from + points : Math.max(0, from + points);
-  s.undo = { id: ++s.corrections, text, seat, delta: player.score - from, questionId, before };
+  player.score = floor(s, from + points);
+  const delta = player.score - from, text = describe(delta);
+  s.undo = { id: ++s.corrections, text, seat, delta, questionId, before };
   event(s, `Хозяин: ${text}`, seat);
+  return delta;
 }
+const floor = (s: QuizorState, score: number) => settings(s).allowNegative ? score : Math.max(0, score);
 /** Keeps the totals of the evening in step with a changed answer. */
 function count(s: QuizorState, answer: PublicAnswer, sign: 1 | -1) {
   if (answer.correct) s.players[answer.seat].correct += sign;
@@ -2922,8 +2956,9 @@ function applyControl(
     }
     for (const seat of new Set(action.grades.map((g) => g.seat)))
       s.submissions[seat].grade!.explanation = action.grades.filter((g) => g.seat === seat && g.reason).map((g) => g.reason).join("; ");
-    if (action.remark) s.remarks[remarkKey(s)] = action.remark;
     afterPresenterGrading(s, ctx);
+    // A wrong first answer may open the question to the others: words about it would give the right one away.
+    if (action.remark && (s.phase as string) === "reveal") s.remarks[remarkKey(s)] = action.remark;
     return s;
   }
   if (action.type === "remark") {
@@ -2936,20 +2971,20 @@ function applyControl(
     const entry = s.history.find((h) => h.questionId === action.questionId && h.disclosed);
     const answer = entry?.answers.find((a) => a.seat === action.seat);
     if (ctx.role !== "host" || !entry?.stakes || !answer) return fail();
+    // The same decision again would only take the bonuses away.
+    if (decisionOf(answer) === action.grade) return s;
     const cfg = resolveQuestion(s.rules, action.questionId).settings;
-    const next = hostGrade(cfg, entry.stakes, action.grade);
-    if (next.points === answer.points && next.correct === answer.correct && next.grade === answer.grade) return s;
-    const before = structuredClone(answer);
-    correct(s, action.seat, next.points - answer.points, `${signed(next.points)} вместо ${signed(answer.points)}`, action.questionId, before);
+    const next = hostGrade(cfg, answer.stakes ?? entry.stakes, action.grade), before = structuredClone(answer);
+    const points = answer.points + correct(s, action.seat, next.points - answer.points, (delta) => `${signed(answer.points + delta)} вместо ${signed(answer.points)}`, action.questionId, before);
     count(s, before, -1);
-    Object.assign(answer, next, { by: "host", explanation: "Решение хозяина" });
+    Object.assign(answer, next, { points, by: "host", explanation: "Решение хозяина" });
     count(s, answer, 1);
     return s;
   }
   if (action.type === "undo") {
     const last = s.undo;
     if (ctx.role !== "host" || !last) return fail();
-    s.players[last.seat].score -= last.delta;
+    s.players[last.seat].score = floor(s, s.players[last.seat].score - last.delta);
     if (last.before) {
       const answers = s.history.find((h) => h.questionId === last.questionId)!.answers, i = answers.findIndex((a) => a.seat === last.seat);
       count(s, answers[i], -1);
@@ -3035,7 +3070,7 @@ function applyControl(
   if (action.type === "adjust-score") {
     if (!s.players[action.seat]) return fail();
     if (ctx.role === "host") {
-      correct(s, action.seat, action.delta, `${signed(action.delta)} к счёту`);
+      correct(s, action.seat, action.delta, (delta) => `${signed(delta)} к счёту`);
       return s;
     }
     s.players[action.seat].score += action.delta;
@@ -3047,6 +3082,8 @@ function applyControl(
     return s;
   }
   if (action.type === "extend-timer") {
+    // The judge is thinking: there is no clock to extend, and a new one would cut them short.
+    if (s.screen && s.phase === "judging") return fail();
     if (
       settings(s).pacing === "self" &&
       (s.phase === "answer" || s.phase === "show")
@@ -3073,7 +3110,7 @@ function applyControl(
       action.seconds === 0
         ? null
         : Math.max(s.now, (s.deadline ?? s.now) + action.seconds * 1000);
-    if (s.phase === "answer" || s.phase === "show")
+    if (!holdsButton(s) && (s.phase === "answer" || s.phase === "show"))
       s.questionDeadline = s.deadline;
     if (
       action.seconds === 0 &&
@@ -3646,9 +3683,10 @@ function screenView(s: QuizorState, seat: number | null, out: QuizorView, open: 
   if (revealing && current?.solution) out.solution = current.solution;
   out.remark = s.remarks[remarkKey(s)] ?? "";
   out.canEdit = seat !== null && mayEdit(s, seat);
-  out.undo = s.undo && { id: s.undo.id, seat: s.undo.seat, text: s.undo.text };
+  const scoresOpen = out.players.every((p) => p.score !== null);
+  out.undo = s.undo && { id: s.undo.id, seat: s.undo.seat, text: scoresOpen ? s.undo.text : "оценка изменена" };
   if (s.phase === "intro") out.overview = overview(s);
-  if (s.phase === "intro" || s.phase === "round-reveal" || s.phase === "done") out.totals = s.players.map(({ correct, fastest }) => ({ correct, fastest }));
+  if (scoresOpen && ["intro", "round-reveal", "done"].includes(s.phase)) out.totals = s.players.map(({ correct, fastest }) => ({ correct, fastest }));
   if (s.phase === "judging")
     out.settled = Object.entries(s.submissions).filter(([i, sub]) => sub.grade?.correct && !s.pending.some((p) => p.seat === Number(i))).length;
   if (s.phase !== "done") out.controls = ["pause", ...(["answer", "show", "preload"].includes(s.phase) ? ["close"] : ["next"]), ...(s.active && !revealing ? ["skip"] : []), "adjust-score", "regrade", ...(s.undo ? ["undo"] : [])];

@@ -25,6 +25,9 @@ function useAnswer(view: QuizorView, connected: boolean, onAction?: (action: unk
   const latest = useRef({ value, open, onAction, view }); latest.current = { value, open, onAction, view };
   const sendDraft = () => { window.clearTimeout(timer.current); timer.current = 0; const l = latest.current; if (touched.current && l.open) l.onAction?.({ type: "draft", questionId: id, answers: ready(l.view.fields, l.value, false) }); };
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  // A refused attempt starts from a clean field: the old text must not go out again as a draft.
+  const accepted = useRef(false); if (view.seat !== null && view.submitted.includes(view.seat)) accepted.current = true;
+  useEffect(() => { if (!open || !accepted.current) return; accepted.current = false; if (!view.ownAnswer) { window.clearTimeout(timer.current); touched.current = false; latest.current.value = {}; setValue({}); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
   // After a break in connection the server gets what was written meanwhile.
   useEffect(() => { if (open) sendDraft(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
   useEffect(() => { setSending(false); }, [view.submitted.length, view.canAnswer, connected]);

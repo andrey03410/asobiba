@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { quizor, type QuizorView } from "../../game";
 import { previewMatch, quizorClient } from "../index";
 import { hostActions, nextText } from "./host";
+import { shownMedia } from "./media";
 import { canSend, middle, ready } from "./phone-form";
 import { liftMarks } from "./reveal";
 import { wrap } from "./static";
@@ -99,6 +100,12 @@ describe("Phone answers", () => {
   it("lets one of several fields stay empty", () => {
     const fields = ["a", "b"].map((id) => ({ ...base, id, type: "text" as const }));
     expect(canSend(fields, { a: " " })).toBe(false); expect(canSend(fields, { b: "Кики" })).toBe(true); expect(ready(fields, { a: "", b: "Кики" }, true)).toEqual({ b: "Кики" });
+  });
+});
+describe("Media", () => {
+  it("finds a picture inside nested groups", () => {
+    const image = { type: "image", asset: "ast_123456789012" }, view = { phase: "answer", blocks: [{ type: "group", blocks: [{ type: "group", blocks: [image] }] }], blockIndex: 0, blockStartedAt: 0 } as unknown as QuizorView;
+    expect(shownMedia(view, 1).images).toHaveLength(1);
   });
 });
 describe("Layout helpers", () => {
