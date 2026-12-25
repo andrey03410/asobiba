@@ -2,7 +2,7 @@
 id: 19
 title: Полный честный контекст для ИИ-игрока
 track: product
-stage: product
+stage: review
 branch: feat/19-ai-player-context
 pr:
 started: 2026-12-25
@@ -17,10 +17,10 @@ merged:
 ## Стадии
 
 - [x] Бриф — [brief.md](brief.md)
-- [ ] Продукт — [product.md](product.md), предложение, ждёт решений владельца
-- [ ] Техника — tech.md
-- [ ] План — plan.md
-- [ ] Реализация и QG — verify.md
+- [x] Продукт — [product.md](product.md)
+- [x] Техника — [tech.md](tech.md)
+- [x] План — [plan.md](plan.md)
+- [x] Реализация и QG — [verify.md](verify.md)
 - [ ] Проверка владельцем
 - [ ] Влито
 
