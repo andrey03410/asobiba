@@ -2,7 +2,7 @@
 id: 20
 title: Quizor на телевизоре с ИИ-ведущим
 track: product
-stage: tech
+stage: build
 branch: feat/20-quizor-tv-host
 pr:
 started: 2026-12-25
@@ -23,7 +23,7 @@ merged:
 - [x] Бриф — [brief.md](brief.md)
 - [x] Продукт — [product.md](product.md)
 - [x] Техника — [tech.md](tech.md)
-- [ ] План — [plan.md](plan.md)
+- [x] План — [plan.md](plan.md)
 - [ ] Реализация и QG — [verify.md](verify.md)
 - [ ] Проверка владельцем: приёмка поручена агенту вместе с деплоем
 - [ ] Влито
