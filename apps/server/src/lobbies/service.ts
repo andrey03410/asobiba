@@ -101,12 +101,12 @@ export class LobbyService {
     return [...new Set(userIds)].sort().reduceRight<() => Promise<T>>((next, id) => () => this.lock(`account:${id}`, next), fn)();
   }
 
-  /** AI seats held by the tokens of an account in other waiting or running lobbies. */
+  /** AI seats held by the live tokens of an account in other waiting or running lobbies. A revoked token plays no more. */
   private aiSeatsElsewhere(userId: string, lobbyId: string) {
     return this.deps.db.$queryRaw<{ id: string; name: string; seats: bigint }[]>`
       SELECT l.id, l.name, COUNT(*) AS seats FROM LobbyMember m
       JOIN ApiToken t ON t.id = m.botControllerId JOIN Lobby l ON l.id = m.lobbyId
-      WHERE t.userId = ${userId} AND m.role = 'player' AND l.id <> ${lobbyId} AND l.status IN ('waiting', 'playing')
+      WHERE t.userId = ${userId} AND t.revokedAt IS NULL AND m.role = 'player' AND l.id <> ${lobbyId} AND l.status IN ('waiting', 'playing')
       GROUP BY l.id ORDER BY MIN(m.joinedAt)`;
   }
 
@@ -444,7 +444,7 @@ export class LobbyService {
 
   private async requireAiSeat(row: LobbyRow, userId: string, limit: number | null) {
     if (limit === null) return;
-    const tokens = new Set((await this.deps.db.apiToken.findMany({ where: { userId }, select: { id: true } })).map(token => token.id));
+    const tokens = new Set((await this.deps.db.apiToken.findMany({ where: { userId, revokedAt: null }, select: { id: true } })).map(token => token.id));
     const here = row.members.filter(member => member.role === "player" && member.botControllerId !== null && tokens.has(member.botControllerId)).length;
     const busy = [...(here ? [{ name: row.name, seats: here }] : []), ...await this.aiSeatsElsewhere(userId, row.id)];
     if (busy.reduce((sum, lobby) => sum + Number(lobby.seats), 0) < limit) return;
@@ -468,7 +468,7 @@ export class LobbyService {
 
   private async botOwners(row: LobbyRow) {
     const bots = row.members.filter(member => member.role === "player" && member.botControllerId !== null);
-    const tokens = await this.deps.db.apiToken.findMany({ where: { id: { in: bots.map(bot => bot.botControllerId!) } }, select: { id: true, userId: true } });
+    const tokens = await this.deps.db.apiToken.findMany({ where: { id: { in: bots.map(bot => bot.botControllerId!) }, revokedAt: null }, select: { id: true, userId: true } });
     const owners = new Map<string, LobbyRow["members"]>();
     for (const { id, userId } of tokens) owners.set(userId, [...(owners.get(userId) ?? []), ...bots.filter(bot => bot.botControllerId === id)]);
     return owners;

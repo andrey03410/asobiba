@@ -223,3 +223,16 @@ it("rechecks the limit when a finished lobby starts again and keeps a friend's l
   expect(error.message).toContain("Рин");
   expect(error.message).not.toMatch(/Тайное|Личное/);
 });
+
+it("does not count seats of a revoked token", async () => {
+  const { user } = await signUp(test, "owner");
+  const { auth, lobbies } = test.services;
+  const [old, fresh] = await Promise.all(["old", "fresh"].map((name) => auth.createToken(user.id, name, "player")));
+  const join = (url: string, token: string) => lobbies.joinBot(url, { name: "Рин", attempt: randomString(40) }, user, token);
+  const rooms = await Promise.all([1, 2].map(() => lobbies.create(user, { config: board(4) })));
+  for (let i = 0; i < 3; i++) await join(rooms[0]!.url, old!.token.id);
+  for (let i = 0; i < 2; i++) await join(rooms[1]!.url, old!.token.id);
+  await expect(join(rooms[1]!.url, fresh!.token.id)).rejects.toMatchObject({ code: "ai_player_quota" });
+  await auth.revokeToken(user.id, old!.token.id);
+  await join(rooms[1]!.url, fresh!.token.id);
+});
