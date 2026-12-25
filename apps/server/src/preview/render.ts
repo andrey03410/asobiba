@@ -21,7 +21,7 @@ const PREVIEW_WIDTH = 768;
 const WIDE_PREVIEW_WIDTH = 1280;
 /** Preview text must not depend on the fonts installed on the server. */
 const sortingFonts = () => ["rubik-700", "oswald-700", "cormorant-garamond-700", "handjet-600", "dela-gothic-one", "manrope-500", "manrope-700"]
-  .map((name) => fileURLToPath(new URL(`../../../../games/sorting/fonts/${name}.ttf`, import.meta.url)));
+  .map((name) => fileURLToPath(new URL(`../../../../packages/looks/fonts/${name}.ttf`, import.meta.url)));
 
 /**
  * Renders the game's own board component statically and rasterizes it, so the

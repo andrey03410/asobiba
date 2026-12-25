@@ -1,3 +1,5 @@
+import { sheetCss } from "@asobiba/looks/client";
+
 /** Round kinds: the best, the top, one line, and the reveal of the sort. `k-` classes live inside every look. */
 export const ROUNDS_CSS = `
 .k-chip{display:inline-flex;align-items:center;justify-content:center;max-width:190px;min-height:44px;padding:0 18px;background:var(--p);color:var(--on-p);font-weight:700;font-size:21px;white-space:nowrap}
@@ -149,26 +151,7 @@ export const ROUNDS_CSS = `
 /* Phone */
 .srt-phone{display:flex;flex-direction:column}
 .srt-phone .srt-hand{flex:1;min-height:0;height:auto}
-.k-top{position:absolute;z-index:4;right:6px;top:7px;display:flex}
-.k-top button{width:40px;height:44px;padding:0;display:grid;place-items:center;border:0;background:none;color:var(--ink);opacity:.62;transition:opacity .2s}
-.k-top button:active{opacity:1}
-.k-top svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.k-top [data-sheet] svg{width:24px;height:24px;stroke-width:3.6}
-.srt-phone .srt-phone-head{padding-right:76px}
-.srt-phone .srt-hand>.srt-main{margin-top:auto}
-.is-full .k-full{display:none}.is-full .k-top button{opacity:.26}
-.srt-phone.is-full .srt-phone-head{padding-right:32px}
-.k-shade{position:absolute;z-index:5;inset:0;padding:0;border:0;background:color-mix(in srgb,#000 55%,transparent);opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
-.k-sheet{position:absolute;z-index:6;left:0;right:0;bottom:0;padding:20px 16px 22px;display:grid;gap:8px;background:var(--panel);color:var(--ink);border-top:2px solid var(--line);border-radius:20px 20px 0 0;transform:translateY(102%);visibility:hidden;transition:transform .26s cubic-bezier(.2,.8,.3,1),visibility 0s .26s}
-.has-sheet .k-shade{opacity:1;visibility:visible;transition-delay:0s}
-.has-sheet .k-sheet{transform:none;visibility:visible;transition-delay:0s}
-.k-sheet h2{margin:0 0 4px;font-size:calc(24px*var(--size));line-height:1.15}
-.k-sheet p{margin:0 0 6px;font-size:16px;line-height:1.4;color:var(--muted)}
-.k-sheet button{min-height:54px;padding:0 16px;display:flex;align-items:center;gap:14px;border:0;border-radius:12px;background:color-mix(in srgb,var(--ink) 8%,transparent);font-size:18px;font-weight:700;text-align:left}
-.k-sheet svg{flex:none;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
-.srt-manga .k-sheet,.srt-arcade .k-sheet{border-radius:0;border-top-width:5px}.srt-manga .k-sheet button,.srt-arcade .k-sheet button{border-radius:0}
-.srt-holo .k-sheet,.srt-holo .k-sheet button{border-radius:3px}
-@media(prefers-reduced-motion:reduce){.k-sheet,.k-shade,.k-top button{transition:none}}
+${sheetCss("srt")}
 .k-one{flex:1 0 330px;min-height:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:10px;padding:6px 4px 0}
 .k-one button,.k-ten-ph button{position:relative;min-width:0;min-height:0;padding:0;border:0;background:none;display:flex;flex-direction:column;gap:5px;text-align:center;transition:transform .2s,opacity .25s}
 .k-one b{font-size:16px;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:none}

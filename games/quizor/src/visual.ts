@@ -1,3 +1,4 @@
+import { LOOK_IDS } from "@asobiba/looks";
 import { z } from "zod";
 import { assetRef } from "@asobiba/sdk";
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -23,12 +24,10 @@ export const THEMES = [
     description: "Тёплая сцена с коралловыми акцентами",
   },
 ];
-/** Finished compositions for a shared screen and phones, common with other games (task 20). */
-export const LOOK_IDS = ["holo", "manga", "sakura", "arcade", "matsuri"] as const;
-export type LookId = (typeof LOOK_IDS)[number];
 export const visualSchema = z
   .strictObject({
-    look: z.enum(LOOK_IDS).optional(),
+    /** A finished composition for a shared screen and phones (task 20). Without it: the classic board. */
+    look: z.enum(LOOK_IDS).optional().meta({ description: "Облик целиком: общий экран на телевизоре, телефоны, шрифты, фон. Хозяин лобби становится экраном. theme и palette тогда не нужны" }),
     theme: z.enum(["midnight", "paper", "neon", "party"]).default("midnight"),
     palette: z
       .strictObject({
