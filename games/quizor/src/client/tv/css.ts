@@ -61,7 +61,7 @@ const DATA_CSS = `
 .qt-matsuri .q-ans.q-a-pics:not(:has(>:nth-child(5))){--cols:2!important}
 .qt-matsuri .q-v-ask .q-a-order:not(:has(>:nth-child(7))){--cols:2!important;height:min(100%,340px)}
 .qt-matsuri .q-v-ask .q-qq h1{-webkit-line-clamp:14}.qt-matsuri .q-v-ask .q-qq h1[data-long]{font:700 23px/1.25 "Douga Manrope"}
-.qt-arcade .q-v-ask[data-m=both] .q-a-choice{grid-template-columns:1fr;gap:14px}.qt-arcade .q-v-ask[data-m=both] .q-op{padding:4px 18px}
+.qt-arcade .q-rows[data-n=crowd] .q-row{padding:0 12px;gap:0 10px}.qt-arcade .q-rows[data-n=crowd] .q-chip{padding:1px 8px}.qt-arcade .q-v-ask[data-m=both] .q-a-choice{grid-template-columns:1fr;gap:14px}.qt-arcade .q-v-ask[data-m=both] .q-op{padding:4px 18px}
 /* the presenter and the button */
 .q-host.is-bare{grid-template-columns:1fr;justify-items:end}.qt-sakura .q-host.is-bare{justify-items:center}.q-host.is-bare:empty{visibility:hidden}.qt-arcade .q-host.is-bare:not(:empty){background:none;box-shadow:none}
 .q-bub p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.q-bub p.is-long{font-size:20px;-webkit-line-clamp:3}
