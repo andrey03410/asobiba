@@ -51,7 +51,8 @@ export function quizorPlayerActions(view: QuizorView, seat: number): PlayerActio
         ({ type, fields: { seat: j.seat, fieldId: j.fieldId, accept: j.judge === "best" ? true : { type: "boolean" } } }));
       case "appeal": return view.history.filter(h => h.disclosed && h.answers.length).map(h => ({ type, description: `Вопрос: ${h.prompt.slice(0, 60)}`,
         fields: { questionId: h.questionId, seat: { enum: h.answers.map(a => a.seat) }, points: { type: "number" }, comment: { type: "string", maxLength: 500 } } }));
-      case "appeal-vote": return [{ type, fields: { accept: { type: "boolean" } } }];
+      case "appeal-vote": return [{ type, description: `Место ${view.appeal?.author} просит ${view.appeal?.points} вместо ${view.appeal?.previous} для места ${view.appeal?.seat}. ${view.appeal?.comment ?? ""}`.trim(),
+        fields: { accept: { type: "boolean" } } }];
       case "buzz":
       case "pass":
       case "hurry":

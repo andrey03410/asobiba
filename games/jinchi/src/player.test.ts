@@ -49,6 +49,7 @@ describe("Jinchi for an AI player", () => {
       x < 60 && y < 60 ? "1" : x >= size - 60 && y >= size - 60 ? "2" : x === 100 && y < 90 ? "#" : ".").join(""));
     const map = { width: size, height: size, rows };
     const [{ view, seat }] = turns("duel", 1, { map }) as unknown as [{ view: JinchiView; seat: number }];
+    expect(jinchi.playerState({ ...view, effects: [{ kind: "cache", x: 100, y: 150 }] }, seat).board).toContain("+");
     const state = jinchi.playerState(view, seat), forms = jinchi.playerActions(view, seat);
     expect(state.overviewScale).toBe(3);
     const started = performance.now(), page = movePage(jinchi, view, seat, forms);

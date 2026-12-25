@@ -84,7 +84,7 @@ function sectorText(sector: Sector): string {
 const THEN = { guess: "затем буква или слово", pass: "ход переходит", again: "затем снова барабан" };
 const USUAL_THEN: Partial<Record<Sector["type"], keyof typeof THEN>> = { points: "guess", multiplier: "guess", bankrupt: "pass", zero: "pass" };
 /** Everything the open rules say about a sector, the next step included. */
-const sectorRule = (sector: Sector) => `${sectorText(sector)}; ${sector.type === "roulette" ? "после удачи " : ""}${THEN[sector.then ?? USUAL_THEN[sector.type] ?? "again"]}`;
+const sectorRule = (sector: Sector) => `${sectorText(sector)}; ${sector.type === "roulette" ? "если повезло, " : ""}${THEN[sector.then ?? USUAL_THEN[sector.type] ?? "again"]}`;
 
 export function poleGuide(rules: PoleRules): PlayerGuide {
   const { scoring, chests, wheel } = rules, final = rules.super;
@@ -111,7 +111,7 @@ export function poleGuide(rules: PoleRules): PlayerGuide {
       finalists: "кто играет финал",
       lettersLeft: "сколько букв вы ещё можете взять", letters: "ваши буквы", peeked: "буквы соперника, которые вы подглядели",
       attemptsLeft: "сколько попыток ответа осталось",
-      crossword: "слова кроссворда: word — номер, pattern — буквы и закрытые клетки, crosses — общие клетки «моя позиция = слово:позиция», price — цена слова в Схватке, takenBy — кто забрал",
+      crossword: "слова кроссворда: word — номер, pattern — буквы и закрытые клетки, crosses — общие клетки «моя позиция = слово:позиция», price — цена слова в Схватке до множителя суперприза, takenBy — кто забрал",
     },
     actions: {
       spin: `Крутить барабан. Все секторы равновероятны. На нём ${wheel.length}: ${[...wheel.reduce((all, sector) => all.set(sectorRule(sector), (all.get(sectorRule(sector)) ?? 0) + 1), new Map<string, number>())].map(([text, count]) => count > 1 ? `[${text}] ×${count}` : `[${text}]`).join(", ")}.${final.enabled && final.modifiers.prizeWheel ? ` В суперигре барабан выбирает множитель приза: ${final.modifiers.wheel.join(", ")}.` : ""}`,

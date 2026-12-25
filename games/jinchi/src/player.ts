@@ -97,7 +97,7 @@ function overview(view: JinchiView, scale: number): string {
     const count = new Map<string, number>();
     for (let y = by * scale; y < Math.min(view.height, (by + 1) * scale); y++)
       for (let x = bx * scale; x < Math.min(view.width, (bx + 1) * scale); x++) count.set(at(x, y), (count.get(at(x, y)) ?? 0) + 1);
-    if (count.has(FLAG)) return FLAG;
+    for (const object of [FLAG, ...Object.values(EFFECT_MARK)]) if (count.has(object)) return object;
     return [...count].reduce((best, entry) => entry[1] > best[1] ? entry : best)[0];
   });
 }

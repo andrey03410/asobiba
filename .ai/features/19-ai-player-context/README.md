@@ -2,11 +2,11 @@
 id: 19
 title: Полный честный контекст для ИИ-игрока
 track: product
-stage: review
+stage: merged
 branch: feat/19-ai-player-context
-pr:
+pr: https://github.com/andrey03410/asobiba/pull/26
 started: 2026-12-25
-merged:
+merged: 2026-12-25
 ---
 
 # 19. Полный честный контекст для ИИ-игрока
@@ -21,9 +21,9 @@ merged:
 - [x] Техника — [tech.md](tech.md)
 - [x] План — [plan.md](plan.md)
 - [x] Реализация и QG — [verify.md](verify.md)
-- [ ] Проверка владельцем
-- [ ] Влито
+- [x] Проверка владельцем: приёмка поручена агенту вместе с деплоем
+- [x] Влито — [PR #26](https://github.com/andrey03410/asobiba/pull/26)
 
 ## Хвосты
 
-- нет
+- Quizor: `showAnswers` прошлого вопроса берётся из текущего. Если первый вопрос скрывает чужие ответы, а второй показывает, на втором они открываются и людям, и ИИ. Было до этой задачи.
