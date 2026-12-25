@@ -1,5 +1,5 @@
 import type { BotDifficulty, BotOptions } from "@asobiba/api";
-import type { Match, PlayerActionForm } from "@asobiba/sdk";
+import { movePage, playerBriefing, type AnyGame, type ConfigDocument, type Match, type MovePage, type PlayerActionForm, type PlayerBriefing, type PlayerOutcome } from "@asobiba/sdk";
 import { createHmac, randomInt } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { badRequest, conflict } from "../http-errors";
@@ -7,11 +7,31 @@ import { newId, sha256 } from "../ids";
 import type { Prisma } from "../generated/prisma/client";
 
 export const BOT_LEASE_MS = 45_000;
+/** The data is the same for every level. A level only sets how the player thinks. */
 export const BOT_INSTRUCTIONS: Record<BotDifficulty, string> = {
   low: "Играй как новичок. Выбирай понятный ход по текущей ситуации и ближайшей цели.",
   medium: "Проверь очевидную угрозу и возможность выиграть. Учитывай ближайший ответ соперника.",
-  high: "Сравни несколько планов, оцени риск и вероятные ответы соперников.",
-  maximum: "Ищи лучший доступный ход по цели игры, используя видимую историю и время до конца хода.",
+  high: "Держи план на партию. Сравни три хода из moves, оцени риск и ответ соперников, затем выбирай.",
+  maximum: "Играй на победу. Обнови план, просмотри все страницы ходов, сравни не меньше пяти кандидатов и ответ соперника на каждый. Следи за secondsLeft.",
+};
+export const BOT_PLAYBOOK: Record<BotDifficulty, string[]> = {
+  low: [BOT_INSTRUCTIONS.low],
+  medium: ["Прочитай, что изменилось.", BOT_INSTRUCTIONS.medium],
+  high: [
+    "В начале партии составь план: что приносит победу по правилам этой партии и что мешает соперникам.",
+    "На ходу прочитай board и state. Проверь, не разрушил ли соперник план.",
+    "Возьми хотя бы три разных хода из moves и сравни их outcome.",
+    "Для каждого представь лучший ответ соперника. Выбирай ход, который полезен и после этого ответа.",
+  ],
+  maximum: [
+    "В начале партии прочитай правила и strategy, посчитай, что приносит победу именно в этой партии, и составь план на несколько ходов.",
+    "Каждый ход: сверь board и state с планом, назови главную угрозу и главную возможность.",
+    "Если moves.pages больше одной, просмотри остальные через agent_moves, пока хватает secondsLeft. Свою идею проверь через agent_moves с action.",
+    "Отбери не меньше пяти разных кандидатов: сильнейший прямо сейчас, лучшая позиция на будущее, лучшая помеха сопернику.",
+    "Для каждого представь самый неприятный ответ соперника и свой следующий ход. Большой outcome сейчас не всегда лучший ход.",
+    "Скрытое оцени сам по открытым данным и history, назови себе вероятности.",
+    "Мало времени — сыграй лучшего из уже проверенных. После хода запиши одну строку плана для себя.",
+  ],
 };
 
 export function botOptions(input: BotOptions): Required<BotOptions> {
@@ -52,7 +72,7 @@ interface Snapshot {
   kind: "waiting" | "turn" | "observation" | "paused" | "finished";
   matchId: string | null;
   seat: number | null;
-  state: unknown;
+  state: Record<string, unknown>;
   actions: PlayerActionForm[];
 }
 
@@ -70,21 +90,95 @@ export function seatProjection(match: Match, seat: number) {
   return { matchView, game, now };
 }
 
+/** What can wake a waiting player. Times are absolute here, so a passing second is not an event. */
 export function playerSnapshot(match: Match | null, matchId: string | null, seat: number | null, names: string[], lobbyState: unknown): Snapshot {
-  if (!match || seat === null) return { kind: "waiting", matchId, seat: null, state: lobbyState, actions: [] };
-  if (match.pause) return { kind: "paused", matchId, seat, actions: [], state: {
-    phase: "paused", pause: match.pause, gameId: match.game.id, seatNames: names, lobby: lobbyState,
-  } };
+  if (!match || seat === null) return { kind: "waiting", matchId, seat: null, state: { lobby: lobbyState }, actions: [] };
+  if (match.pause) return { kind: "paused", matchId, seat, actions: [], state: { phase: "paused", pause: match.pause, players: names } };
   const { matchView: view, game } = seatProjection(match, seat);
-  const playing = !view.pause && view.phase === "playing" && (match.game.kind === "realtime" || view.currentSeats.includes(seat));
+  const playing = view.phase === "playing" && (match.game.kind === "realtime" || view.currentSeats.includes(seat));
   const actions = playing ? match.game.playerActions(game, seat) : [];
-  const state = { ...view, game: match.game.compactPlayerView?.(game) ?? game, gameId: match.game.id, seatNames: names, lobby: lobbyState };
-  const kind = view.phase === "finished" ? "finished" : view.pause ? "paused" : actions.length ? "turn" : "observation";
-  return { kind, matchId, seat, state, actions };
+  const state = {
+    ...match.game.playerState(game, seat),
+    match: {
+      phase: view.phase, players: names, yourSeat: seat, waitingFor: view.currentSeats,
+      ...(view.rounds > 1 ? { round: view.round, rounds: view.rounds, scores: view.scores } : {}),
+      ...(view.turnDeadline !== null ? { turnDeadline: view.turnDeadline } : {}),
+      ...(view.phase !== "playing" && view.lastRound ? { lastRound: view.lastRound } : {}),
+      ...(view.result ? { result: view.result } : {}),
+    },
+  };
+  return { kind: view.phase === "finished" ? "finished" : actions.length ? "turn" : "observation", matchId, seat, state, actions };
+}
+
+export interface PlayerEvent {
+  kind: Snapshot["kind"];
+  cursor: number;
+  matchId: string | null;
+  seat: number | null;
+  match?: Record<string, unknown>;
+  /** Until the earliest deadline of this seat. */
+  secondsLeft?: number;
+  /** Game clock, comparable with every time inside `state`. */
+  clock?: number;
+  /** A drawn board goes to the model as separate plain text. */
+  board?: string;
+  state: Record<string, unknown>;
+  moves?: MovePage;
+}
+
+/** The answer of agent_wait: the snapshot plus everything that depends on the moment of reading. */
+export function playerEvent(match: Match | null, snapshot: Snapshot & { cursor: number }): PlayerEvent {
+  const { kind, cursor, matchId, seat, actions } = snapshot;
+  if (!match || seat === null || kind === "paused") return { kind, cursor, matchId, seat, state: snapshot.state };
+  const { board, deadline, match: info, ...state } = snapshot.state as { board?: string; deadline?: number | null; match: { turnDeadline?: number } };
+  const { turnDeadline, ...rest } = info;
+  const { game, now } = seatProjection(match, seat);
+  const times = [deadline, turnDeadline].filter((time): time is number => typeof time === "number");
+  return {
+    kind, cursor, matchId, seat,
+    ...(kind === "turn" && times.length ? { secondsLeft: Math.max(0, Math.floor((Math.min(...times) - now) / 1000)) } : {}),
+    ...(kind === "finished" ? {} : { clock: now }),
+    match: rest, state,
+    ...(actions.length ? { moves: movePage(match.game, game, seat, actions) } : {}),
+    ...(board === undefined ? {} : { board }),
+  };
+}
+
+export interface MoveCheck { action: Record<string, unknown>; outcome: PlayerOutcome | null; note?: string }
+
+/** Consequences of the player's own idea. Computed from the seat projection, so it cannot confirm a hidden answer. */
+export function checkMove(match: Match, seat: number, action: Record<string, unknown>): MoveCheck {
+  const { type, ...fields } = flatAction(action) as Record<string, unknown>;
+  const outcome = match.game.playerOutcome(seatProjection(match, seat).game, seat, { type: String(type), fields });
+  return { action: { type, ...fields }, outcome, ...(outcome ? {} : { note: "По открытым данным заранее посчитать нечего." }) };
+}
+
+/** Moves are listed as `{type, fields}`, and players naturally send them back the same way. */
+export function flatAction(action: unknown): unknown {
+  if (!action || typeof action !== "object" || !("fields" in action)) return action;
+  const { fields, description: _description, outcome: _outcome, ...rest } = action as Record<string, unknown>;
+  return fields && typeof fields === "object" && !Array.isArray(fields) ? { ...fields, ...rest } : action;
+}
+
+export interface PlayerBrief extends PlayerBriefing {
+  level: BotDifficulty;
+  howToPlay: string[];
+  /** Facts this seat has already seen and the current state no longer shows. */
+  history?: unknown[];
+}
+
+export function playerBrief(game: AnyGame, config: ConfigDocument, difficulty: BotDifficulty, match: Match | null, seat: number | null): PlayerBrief {
+  const history = match && seat !== null && !match.pause ? match.playerHistory(seat) : [];
+  return {
+    ...playerBriefing(game, config, { strategy: difficulty === "high" || difficulty === "maximum" }),
+    level: difficulty, howToPlay: BOT_PLAYBOOK[difficulty], ...(history.length ? { history } : {}),
+  };
 }
 
 export class BotConnection {
   expiresAt = 0;
+  /** The match whose rules this connection has already received. */
+  briefed: string | null = null;
   private previous: Snapshot | null = null;
   // Unique per attachment after process restart, even when the visible board is identical.
   private cursor = randomInt(2 ** 46);

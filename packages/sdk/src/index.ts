@@ -10,3 +10,4 @@ export * from "./client";
 export * from "./video";
 export * from "./info";
 export * from "./player-handles";
+export * from "./player";

@@ -6,6 +6,7 @@ import type { AuthorInformation, ConfigSummary, GameInformation, TuningDirection
 import type { z } from "zod";
 import type { ConfigIssue } from "./issues";
 import type { Rng } from "./rng";
+import type { PlayerGuide, PlayerOutcome, PlayerState } from "./player";
 
 /** Seat index: 0 … seats-1. Seat order is the order players joined the lobby. */
 export type Seat = number;
@@ -208,12 +209,25 @@ export interface GameDefinition<R = unknown, V = unknown, S = unknown, A = unkno
   roundResult(state: S): RoundResult | null;
   /** What a seat (or a spectator, `null`) may see. */
   view(state: S, seat: Seat | null): PV;
-  /** Human-visible input forms. Only a seat projection is available to this callback. */
+  /** Every input open to the seat now. Only a seat projection is available to this callback. */
   playerActions(view: PV, seat: Seat): PlayerActionForm[];
+  /** Explains the seat to a model. Receives rules already cut by `presentRules`. */
+  playerGuide(rules: R): PlayerGuide;
+  /** The moment as a model reads it. Derived from the seat projection only; leave out what `playerGuide` told once. */
+  playerState(view: PV, seat: Seat): PlayerState;
+  /**
+   * What the move leads to by the open rules, or null when nothing can be computed.
+   * Derived from the seat projection only: name what stays unknown, never hint at it.
+   */
+  playerOutcome(view: PV, seat: Seat, move: PlayerActionForm): PlayerOutcome | null;
+  /** Fewer moves per page when an outcome is expensive on this board. */
+  movesPerPage?(view: PV): number;
+  /** Exact part of a board too big to send whole, around the given corner. */
+  playerBoard?(view: PV, x: number, y: number): string;
+  /** Facts this seat has already seen and the view no longer shows. Names, not handles. */
+  playerHistory?(state: S, seat: Seat): unknown[];
   /** Strip transport-only details (e.g. unrevealed media prefetched by a browser). */
   playerView?(view: PV, seat: Seat, gameTime?: number, handles?: PlayerHandles): PV;
-  /** Transport projection for large boards and opaque rendering handles. */
-  compactPlayerView?(view: PV): unknown;
   /** Trusted enrichment of an MCP action, e.g. server-measured buzzer reaction. */
   preparePlayerAction?(action: unknown, view: PV, gameTime: number, handles: PlayerHandles): unknown;
   /** Secrets for the separately authorized presenter; hosts do not receive this view. */

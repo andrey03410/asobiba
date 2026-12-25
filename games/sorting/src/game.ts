@@ -1,9 +1,10 @@
-import { actionError, defineGame, seriesSchema, type GameContext, type GameControlContext, type PlayerActionForm, type RoundResult } from "@asobiba/sdk";
+import { actionError, defineGame, seriesSchema, type GameContext, type GameControlContext, type RoundResult } from "@asobiba/sdk";
 import { z } from "zod";
 import { emptyChoice, isComplete, isEmpty, LINE_NAMES, LINES, put, taken, type Choice } from "./choices";
 import { buildFinale, type Finale, type PlayedRound, type PublicItem } from "./finale";
 import { SORTING_GUIDE } from "./guide";
 import { SORTING_INFO, SORTING_PROMPT_EXAMPLES, SORTING_TUNING, summarizeSortingConfig } from "./information";
+import { sortingActions, sortingGuide, sortingHistory, sortingOutcome, sortingState } from "./player";
 import { SORTING_PRESETS } from "./presets";
 import { cardsOf, checkRules, rulesSchema, sortSteps, TONES, ICONS, visualSchema, type Block, type Category, type Item, type SortBlock, type SortingRules, type SortingVisual } from "./rules";
 import { ABSENT_MS, COUNTDOWN_MS, FINALE_OPEN_MS, NEXT_GUARD_MS, revealMs, UNDO_MS, type RevealShape } from "./timing";
@@ -319,18 +320,6 @@ function plan(rules: SortingRules, seats: number, shuffle: (ids: string[]) => st
   });
 }
 
-/** What an AI seat is asked to send. */
-function playerForm(v: SortingView): PlayerActionForm {
-  const ids = v.items.map((i) => i.id), b = v.block;
-  if (b.mode === "line") return { type: "line", description: `${v.title}. Карточки стоят в сетке 3×3 по порядку items, слева направо, сверху вниз. Заберите одну линию из трёх, остальные шесть теряются. line: ${LINE_NAMES.map((name, i) => `${i} — ${name}`).join(", ")}.`,
-    fields: { round: v.round, line: { type: "integer", minimum: 0, maximum: LINES.length - 1 }, ready: true } };
-  if (b.mode === "pick") return { type: "pick", description: `${v.title}. Выберите карточек: ${b.pick}, без повторов.${b.ordered && b.pick > 1 ? " Порядок — это места, первая карточка на первом." : ""}`,
-    fields: { round: v.round, order: { type: "array", minItems: b.pick, maxItems: b.pick, uniqueItems: true, items: { enum: ids } }, ready: true } };
-  return { type: "sort", description: "Разложите каждую карточку раунда ровно один раз: персонажа или произведение, см. items[].kind. В категорию capacity one помещается только одна." + (b.reveal === "category" ? " Все категории capacity one должны быть заполнены, в остальные идут только лишние карточки." : ""),
-    fields: { round: v.round, placements: { type: "array", minItems: ids.length, maxItems: ids.length, items: { type: "object", additionalProperties: false,
-      required: ["item", "category"], properties: { item: { enum: ids }, category: { enum: b.categories.map((c) => c.id) } } } } } };
-}
-
 function observe(v: SortingView) {
   const shown = v.phase === "review" ? v.table : null, ids = v.items.map((i) => i.id), name = (id: string) => v.items.find((i) => i.id === id)!.name;
   const label = (choice: Choice): string => {
@@ -377,7 +366,8 @@ export const sorting = defineGame<SortingRules, SortingVisual, SortingState, Par
   hasLegalAction: (s, seat) => s.phase === "choose" && validSeat(s, seat) && !record(s).ready[seat],
   sampleAction: (s, seat, ctx) => s.phase === "choose" && validSeat(s, seat) && !record(s).ready[seat] ? actionSchema.parse(randomChoice(s, ctx)) : null,
   legalActions: (s, seat, ctx) => s.phase === "choose" && validSeat(s, seat) && !record(s).ready[seat] ? [actionSchema.parse(randomChoice(s, ctx))] : [],
-  playerActions: (v, seat) => v.seat === seat && v.phase === "choose" && !v.players[seat]?.ready ? [playerForm(v)] : [],
+  playerActions: sortingActions, playerGuide: sortingGuide, playerState: sortingState, playerOutcome: sortingOutcome,
+  playerHistory: (s) => sortingHistory(played(s), s.rules.blocks),
   applyAction, applyControl, nextWakeAt, wake,
   roundResult: (s) => s.over ? RESULT : null,
   view,

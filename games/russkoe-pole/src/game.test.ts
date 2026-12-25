@@ -597,3 +597,21 @@ it("describes free guesses without exposing the simulation's answer", () => {
   expect(options(hidden)).toContainEqual(expect.objectContaining({ type: "solve", fields: { text: expect.objectContaining({type: "string"}) } }));
   expect(JSON.stringify(options(hidden))).not.toContain("тайна");
 });
+
+it("gives an AI player the same context for different answers and opens the word only in history", () => {
+  const state = play({}, 2, []);
+  const hidden = { ...state, phase: "guess" as const, answer: "тайна", tiles: Array.from("тайна", ch => ({ ch, open: false })) };
+  const changed = { ...hidden, answer: "буква", tiles: Array.from("буква", ch => ({ ch, open: false })) };
+  const context = (s: PoleState) => { const view = russkoePole.view(s, 0); return [russkoePole.playerState(view, 0), russkoePole.playerHistory!(s, 0), russkoePole.playerActions(view, 0).map(move => russkoePole.playerOutcome(view, 0, move))]; };
+  expect(context(hidden)).toEqual(context(changed));
+  expect(context(hidden)[0]).toMatchObject({ word: "_____" });
+  const next = russkoePole.applyAction(hidden, 0, { type: "solve", text: "тайна" }, { rules: rules({}), seats: 2, rng: rngOf(1), now: 0 }) as PoleState;
+  expect(russkoePole.playerHistory!(next, 1)).toEqual([{ question: state.question, answer: "тайна", solver: 0 }]);
+});
+
+it("counts the open part of a risky choice for an AI player", () => {
+  const wheel = Array.from({ length: 4 }, () => ({ type: "roulette", bulletValue: 100, capacity: 4, hostChance: 0 }));
+  const view = russkoePole.view(play({ wheel }, 2, [{ seat: 0, action: { type: "spin" } }]), 0);
+  const moves = russkoePole.playerActions(view, 0).filter(move => move.type === "roulette");
+  expect(moves.map(move => russkoePole.playerOutcome(view, 0, move))).toEqual([1, 2, 3, 4].map(n => ({ gain: n * 100, risk: `${n * 25} %` })));
+});

@@ -1,4 +1,5 @@
-import { prepareQuizorPlayerAction, quizorPlayerActions, quizorPlayerView, quizorPlayerWireView } from "./player";
+import { prepareQuizorPlayerAction, quizorPlayerActions, quizorPlayerView } from "./player";
+import { quizorGuide, quizorHistory, quizorOutcome, quizorState } from "./player-context";
 import {
   actionError,
   defineGame,
@@ -3717,7 +3718,10 @@ export const quizor = defineGame<
   timeoutPolicy: "skip",
   playerActions: quizorPlayerActions,
   playerView: quizorPlayerView,
-  compactPlayerView: quizorPlayerWireView,
+  playerGuide: quizorGuide,
+  playerState: quizorState,
+  playerOutcome: quizorOutcome,
+  playerHistory: (s, seat) => quizorHistory(view(s, seat).history),
   preparePlayerAction: prepareQuizorPlayerAction,
   legalActions,
   applyAction,

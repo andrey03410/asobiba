@@ -5,6 +5,11 @@ export function json(value: unknown): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
 
+/** For the player: no indentation, and a drawn board as its own readable block. */
+export function compact(value: unknown, board?: string): CallToolResult {
+  return { content: [{ type: "text", text: JSON.stringify(value) }, ...(board ? [{ type: "text" as const, text: board }] : [])] };
+}
+
 function toolError(e: unknown): CallToolResult {
   if (e instanceof HttpError) {
     return {

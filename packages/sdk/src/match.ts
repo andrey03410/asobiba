@@ -118,6 +118,11 @@ export class Match {
     return this.game.playerView?.(view.game, seat, gameTime, this.handlesFor(seat)) ?? view.game;
   }
 
+  /** Open facts of the round the seat has seen. The same facts for every seat that saw them. */
+  playerHistory(seat: Seat): unknown[] {
+    return this.game.playerHistory?.(this.state, seat) ?? [];
+  }
+
   private constructor(options: StartOptions) {
     this.makePlayerHandle = options.makePlayerHandle;
     this.game = options.game;

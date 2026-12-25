@@ -1,4 +1,4 @@
-import { polePlayerActions } from "./player";
+import { poleGuide, poleHistory, poleOutcome, polePlayerActions, poleState } from "./player";
 import { actionError, defineGame, type RoundResult, type Seat } from "@asobiba/sdk";
 import { POLE_INFO, POLE_PROMPT_EXAMPLES, POLE_TUNING, summarizePoleConfig } from "./info";
 import { z } from "zod";
@@ -145,6 +145,8 @@ export interface PoleState {
   eventSeq: number;
   result: RoundResult | null;
   reveal: Reveal | null;
+  /** Words already opened to everybody. Absent in matches started before this field. */
+  opened?: Reveal[];
   /** Answers already used in this match: the bank does not repeat itself. */
   used: string[];
   oneByOne: boolean;
@@ -355,7 +357,7 @@ function endWord(state: PoleState, winner: number | null, rules: PoleRules, rng:
     lastSolver: winner ?? next.lastSolver,
     reveal: { word: next.wordIndex, question: next.question, answer: next.answer, solver: winner },
   };
-  next = say(next, `Загаданное слово: ${next.answer}`);
+  next = say({ ...next, opened: [...(next.opened ?? []), next.reveal!] }, `Загаданное слово: ${next.answer}`);
   next = zeroOut(next, rules);
   if (rules.scoring.eliminateLast) {
     const active = alive(next);
@@ -1225,7 +1227,7 @@ export const russkoePole = defineGame({
     };
   },
 
-  playerActions: polePlayerActions,
+  playerActions: polePlayerActions, playerGuide: poleGuide, playerState: poleState, playerOutcome: poleOutcome, playerHistory: poleHistory,
   guide: POLE_GUIDE,
   ai: [
     { role: "observer", description: "Видит открытые буквы, ход и счёт.", example: "Понаблюдай и подведи итоги игры." },

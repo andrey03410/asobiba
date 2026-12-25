@@ -26,7 +26,9 @@ export interface GameCatalog {
 
 export function createCatalog(games: readonly AnyGame[]): GameCatalog {
   for (const game of games) {
-    if (typeof game.playerActions !== "function") throw new Error(`createCatalog: ${game.id} must define playerActions`);
+    for (const part of ["playerActions", "playerGuide", "playerState", "playerOutcome"] as const) {
+      if (typeof game[part] !== "function") throw new Error(`createCatalog: ${game.id} must define ${part}`);
+    }
   }
   const map = new Map(games.map((g) => [g.id, g]));
   if (map.size !== games.length) throw new Error("createCatalog: duplicate game id");

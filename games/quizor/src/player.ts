@@ -49,8 +49,8 @@ export function quizorPlayerActions(view: QuizorView, seat: number): PlayerActio
         (j.grades ?? view.grades).map(grade => ({ type, fields: { fieldId: j.fieldId, grade: grade.id } })));
       case "vote": return view.judging.filter(j => j.seat !== seat && (j.judge === "vote" || j.judge === "best")).map(j =>
         ({ type, fields: { seat: j.seat, fieldId: j.fieldId, accept: j.judge === "best" ? true : { type: "boolean" } } }));
-      case "appeal": return view.history.filter(h => h.disclosed).flatMap(h => h.answers.map(a =>
-        ({ type, fields: { questionId: h.questionId, seat: a.seat, points: { type: "number" }, comment: { type: "string", maxLength: 500 } } })));
+      case "appeal": return view.history.filter(h => h.disclosed && h.answers.length).map(h => ({ type, description: `Вопрос: ${h.prompt.slice(0, 60)}`,
+        fields: { questionId: h.questionId, seat: { enum: h.answers.map(a => a.seat) }, points: { type: "number" }, comment: { type: "string", maxLength: 500 } } }));
       case "appeal-vote": return [{ type, fields: { accept: { type: "boolean" } } }];
       case "buzz":
       case "pass":
@@ -99,24 +99,6 @@ export function quizorPlayerView(view: QuizorView, _seat: number, gameTime = vie
     history: view.history.map(h => ({ ...h, blocks: [], fields: [], reveal: [] })),
     fields: (view.phase === "answer" || view.phase === "show") && (view.canAnswer || view.ownAnswer !== null) ? view.fields : [],
   }, view, handles);
-}
-
-/** Scene selection and cue IDs are server rendering details. The MCP client requests the current fragment by key. */
-export function quizorPlayerWireView(view: QuizorView): unknown {
-  let appeal = null;
-  if (view.appeal) {
-    const { votes, ...details } = view.appeal;
-    appeal = { ...details, voteCount: Object.keys(votes).length, ownVote: votes[String(view.seat)] ?? null };
-  }
-  const fields = view.fields.map(field => {
-    if (field.pick === "frame") return { ...field, options: [] };
-    const options = field.options?.map(({ card, ...option }) => option);
-    const items = field.items?.map(({ card, ...item }) => item);
-    const left = field.left?.map(({ id, text, asset, media }) => ({ id, text, asset, media }));
-    const right = field.right?.map(({ id, text, asset, media }) => ({ id, text, asset, media }));
-    return { ...field, ...(options && { options }), ...(items && { items }), ...(left && { left }), ...(right && { right }) };
-  });
-  return { ...view, fields, appeal, video: view.video ? { key: view.video.key, startedAt: view.video.startedAt } : null };
 }
 
 export function prepareQuizorPlayerAction(action: unknown, view: QuizorView, gameTime: number, handles: PlayerHandles): unknown {

@@ -52,7 +52,7 @@ async function start(blocks: Block[], pacing: "self" | "auto", background?: stri
   const wait = async () => (await json("agent_wait", { ...seat, after: 0, timeoutMs: 0 })).event;
   for (let i = 0; i < 100; i++) {
     const event = await wait();
-    if (event?.state?.game?.phase === "show") return { seat, wait };
+    if (event?.state?.phase === "show") return { seat, wait };
     now += 100;
   }
   throw new Error("Question did not start");
@@ -72,14 +72,14 @@ it.each(["self", "auto"] as const)("caps a past recording at the instant it left
     await json("agent_act", { ...seat, cursor: event.cursor, action: { type: "next-block" } });
     event = await wait();
   }
-  expect(event.state.game.blockIndex).toBe(1);
+  expect(event.state.blockIndex).toBe(1);
   now += 5000;
   const beyond = await call("agent_media", { ...seat, assetId: asset.id, offsetSeconds: pacing === "self" ? 1 : 3, seconds: 0.1 });
   expect(beyond.isError).toBe(true);
   expect(beyond.content[0]).toMatchObject({ type: "text", text: expect.stringContaining("forbidden") });
   const heard = await call("agent_media", { ...seat, assetId: asset.id, offsetSeconds: 0.1, seconds: 0.2 });
   expect(heard.content[0]).toMatchObject({ type: "audio", mimeType: "audio/mpeg", data: expect.any(String) });
-  expect((await wait()).state.game.blocks[0].playerElapsedSeconds).toBe(pacing === "self" ? 0.5 : 2);
+  expect((await wait()).state.blocks[0].playerElapsedSeconds).toBe(pacing === "self" ? 0.5 : 2);
 });
 
 async function animation(format: "webp" | "gif") {
