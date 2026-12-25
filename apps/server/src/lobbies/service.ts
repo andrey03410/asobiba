@@ -1,5 +1,6 @@
 import { kanameEnabled } from "@kaname/service-client";
 import { grantForUser } from "../kaname";
+import { AI_PLAYER_LIMIT, playerPolicy } from "../policy";
 import { PLAYER_TOKEN_PREFIX } from "../auth/service";
 import type { BotOptions, BotDifficulty, ConfigDto, CreateLobbyRequest, LobbyAgentAssignment, LobbyAgentCommand, LobbyDto, LobbyInvitationDto, LobbyStatus, LobbySummaryDto, ServerMessage, UserDto } from "@asobiba/api";
 import { collectAssetRefs, describeConfig, type ConfigDocument, type VideoDirective, type DispatchResult, type GameCatalog, Match, type MatchLogEntry, type MatchRecord } from "@asobiba/sdk";
@@ -90,6 +91,23 @@ export class LobbyService {
       if (this.locks.get(lobbyId) === tail) this.locks.delete(lobbyId);
     });
     return next;
+  }
+
+  /**
+   * Serializes AI seating of whole accounts. Always taken inside a lobby lock and in
+   * the order of ids, so two lobbies seating the same accounts cannot deadlock.
+   */
+  private lockAccounts<T>(userIds: Iterable<string>, fn: () => Promise<T>): Promise<T> {
+    return [...new Set(userIds)].sort().reduceRight<() => Promise<T>>((next, id) => () => this.lock(`account:${id}`, next), fn)();
+  }
+
+  /** AI seats held by the live tokens of an account in other waiting or running lobbies. A revoked token plays no more. */
+  private aiSeatsElsewhere(userId: string, lobbyId: string) {
+    return this.deps.db.$queryRaw<{ id: string; name: string; seats: bigint }[]>`
+      SELECT l.id, l.name, COUNT(*) AS seats FROM LobbyMember m
+      JOIN ApiToken t ON t.id = m.botControllerId JOIN Lobby l ON l.id = m.lobbyId
+      WHERE t.userId = ${userId} AND t.revokedAt IS NULL AND m.role = 'player' AND l.id <> ${lobbyId} AND l.status IN ('waiting', 'playing')
+      GROUP BY l.id ORDER BY MIN(m.joinedAt)`;
   }
 
   private async loadRow(lobbyId: string): Promise<LobbyRow> {
@@ -395,15 +413,18 @@ export class LobbyService {
       this.requireOpenSeats(row);
       const match = row.members.find(member => member.userId === userId && member.botNumber !== null);
       if (!match) throw notFound("Такого ИИ нет в лобби");
-      // Retain the number and credential hash so removal also cancels delayed join retries.
-      await this.deps.db.lobbyMember.update({ where: { lobbyId_userId: { lobbyId, userId } },
-        data: { role: "removed-bot", botInviteHash: null, botControllerId: null } });
-      const room = await this.room(lobbyId);
-      room.bots.get(userId)?.notify();
-      room.bots.delete(userId);
-      this.schedule(room);
-      return this.publishLobby(room);
+      return this.freeBotSeat(await this.room(lobbyId), userId);
     });
+  }
+
+  private async freeBotSeat(room: Room, userId: string) {
+    // Retain the number and credential hash so removal also cancels delayed join retries.
+    await this.deps.db.lobbyMember.update({ where: { lobbyId_userId: { lobbyId: room.lobbyId, userId } },
+      data: { role: "removed-bot", botInviteHash: null, botControllerId: null } });
+    room.bots.get(userId)?.notify();
+    room.bots.delete(userId);
+    this.schedule(room);
+    return this.publishLobby(room);
   }
 
   private async authorizeBot(controllerId?: string, actorId?: string) {
@@ -421,12 +442,45 @@ export class LobbyService {
       throw forbidden("Игровой токен недействителен");
   }
 
-  joinBot(link: string, input: BotOptions & { attempt: string }, actor?: UserDto, controllerId?: string) {
+  private async requireAiSeat(row: LobbyRow, userId: string, limit: number | null) {
+    if (limit === null) return;
+    const tokens = new Set((await this.deps.db.apiToken.findMany({ where: { userId, revokedAt: null }, select: { id: true } })).map(token => token.id));
+    const here = row.members.filter(member => member.role === "player" && member.botControllerId !== null && tokens.has(member.botControllerId)).length;
+    const busy = [...(here ? [{ name: row.name, seats: here }] : []), ...await this.aiSeatsElsewhere(userId, row.id)];
+    if (busy.reduce((sum, lobby) => sum + Number(lobby.seats), 0) < limit) return;
+    throw conflict("ai_player_quota", `Одновременно аккаунту доступно ИИ-игроков: ${limit}. Сейчас заняты: ${busy.map(lobby => `«${lobby.name}» — ${lobby.seats}`).join(", ")}. `
+      + "Место освободится, когда партия закончится, лобби закроют или ИИ выйдет до старта через agent_detach");
+  }
+
+  /** A finished lobby takes its AI seats again. The host learns whose AI is busy, not where. */
+  private async requireRematchSeats(row: LobbyRow, bots: Map<string, LobbyRow["members"]>) {
+    for (const [userId, members] of bots) {
+      const limit = await playerPolicy(this.deps.db, userId).then(policy => policy.maxAiPlayers, (error: { statusCode?: number }) => {
+        if (error.statusCode === 403) return AI_PLAYER_LIMIT;
+        throw error;
+      });
+      if (limit === null) continue;
+      const elsewhere = (await this.aiSeatsElsewhere(userId, row.id)).reduce((sum, lobby) => sum + Number(lobby.seats), 0);
+      if (elsewhere + members.length > limit)
+        throw conflict("ai_player_quota", `ИИ-игроки заняты в других партиях: ${members.map(member => this.memberName(member)).join(", ")}. Снимите их с места или дождитесь конца тех партий`);
+    }
+  }
+
+  private async botOwners(row: LobbyRow) {
+    const bots = row.members.filter(member => member.role === "player" && member.botControllerId !== null);
+    const tokens = await this.deps.db.apiToken.findMany({ where: { id: { in: bots.map(bot => bot.botControllerId!) }, revokedAt: null }, select: { id: true, userId: true } });
+    const owners = new Map<string, LobbyRow["members"]>();
+    for (const { id, userId } of tokens) owners.set(userId, [...(owners.get(userId) ?? []), ...bots.filter(bot => bot.botControllerId === id)]);
+    return owners;
+  }
+
+  async joinBot(link: string, input: BotOptions & { attempt: string }, actor?: UserDto, controllerId?: string) {
     const { lobbyId, invite } = parseBotLink(link, this.deps.env.publicUrl);
     const options = botOptions(input);
     const key = botKey(lobbyId, invite, input.attempt);
     const keyHash = sha256(key);
-    return this.lock(lobbyId, async () => {
+    const limit = actor ? (await playerPolicy(this.deps.db, actor.id)).maxAiPlayers : null;
+    return this.lock(lobbyId, () => this.lockAccounts(actor ? [actor.id] : [], async () => {
       const row = await this.loadRow(lobbyId);
       if (controllerId && !actor) throw forbidden("Игровой токен не связан с аккаунтом");
       await this.authorizeBot(controllerId, actor?.id);
@@ -438,8 +492,7 @@ export class LobbyService {
         userId = existing.userId;
       } else {
         this.requireOpenSeats(row);
-        if (controllerId && row.members.some(member => member.botControllerId === controllerId))
-          throw conflict("bot_already_seated", "Это игровое подключение уже управляет местом в лобби");
+        if (actor) await this.requireAiSeat(row, actor.id, limit);
         if (invite) {
           const reserved = row.members.find(member => member.botInviteHash === sha256(invite));
           if (!reserved) throw conflict("invalid_bot_invite", "Приглашение на место уже использовано или отменено");
@@ -460,7 +513,7 @@ export class LobbyService {
       const lobby = await this.get(lobbyId);
       const member = lobby.members.find(member => member.userId === userId)!;
       return { lobbyId, userId, key, member, url: lobby.url };
-    });
+    }));
   }
 
   /** A bearer has authority over exactly one seat. Its durable identity has no browser session. */
@@ -582,10 +635,15 @@ export class LobbyService {
     });
   }
 
+  /** Before the start and after the end the AI leaves its seat; a running match keeps the seat and the score. */
   botDetach(lobbyId: string, key: string, controllerId?: string) {
     return this.lock(lobbyId, async () => {
       const member = await this.botMember(lobbyId, key, controllerId);
       const room = await this.room(lobbyId);
+      if (member.lobby.status !== "playing") {
+        await this.freeBotSeat(room, member.userId);
+        return;
+      }
       room.bots.get(member.userId)?.notify();
       room.bots.delete(member.userId);
       await this.syncPresence(room);
@@ -915,60 +973,70 @@ export class LobbyService {
     return this.lock(lobbyId, async () => {
       const row = await this.loadRow(lobbyId);
       if (row.hostId !== user.id) throw forbidden("Начать партию может только хозяин лобби");
-      if (row.status === "playing") throw conflict("already_playing", "Партия уже идёт");
-      if (row.status === "closed") throw conflict("closed", "Лобби закрыто");
-      const config = row.config as unknown as ConfigDocument;
-      const { game, min, max } = this.seatsOf(config);
-      if (row.members.some(member => member.botNumber !== null && !member.botKeyHash)) {
-        throw conflict("bot_reserved", "Сначала подключите ИИ к его месту или снимите резерв");
-      }
-      const players = row.members.filter((m) => m.role === "player").map((m) => m.userId);
-      const room = await this.room(lobbyId);
-      await this.expireAgent(room, this.deps.now());
-      const aiPresenter = room.agentAssignment?.role === "presenter";
-      if (aiPresenter && room.agent.status !== "connected") throw conflict("presenter_offline", "Сначала подключите ИИ-ведущего");
-      if (config.game === "quizor" && (config.rules as { presenter?: string }).presenter === "required" && !aiPresenter && !row.members.some(m => m.role === "presenter")) {
-        throw conflict("presenter_required", "Для этого квиза назначьте ведущего");
-      }
-      if (players.length < min || players.length > max) {
-        throw conflict("not_enough_players", min === max ? `Нужно ровно ${min} игрока` : `Нужно от ${min} до ${max} игроков`);
-      }
-      let seatUsers = players;
-      const prev = room.seatUsers;
-      if (prev.length === players.length && prev.every((u) => players.includes(u))) seatUsers = [...prev.slice(1), ...prev.slice(0, 1)];
-      const now = this.deps.now();
-      const seed = randomSeed();
-      const seatNames = seatUsers.map((id) => this.memberName(row.members.find((m) => m.userId === id)!));
-      const playerHandleSecret = randomString(48);
-      const match = Match.start({ game, config, seats: seatUsers.length, seed, startedAt: now, makePlayerHandle: makePlayerHandles(playerHandleSecret) });
-      if (aiPresenter && match.currentPhase === "playing") {
-        const result = match.dispatchControl("system", { type: "presenter-presence", online: true, requireAssignment: true }, now);
-        if (!result.ok) throw conflict(result.error.code, result.error.message);
-      }
-      const screenOnline = game.sharedScreen ? this.isConnected(room, row.hostId) : null;
-      if (screenOnline !== null && match.currentPhase === "playing") {
-        const result = match.dispatchControl("system", { type: "screen", shared: !seatUsers.includes(row.hostId), online: screenOnline }, now);
-        if (!result.ok) throw conflict(result.error.code, result.error.message);
-      }
-      const matchId = newId("mat");
-      await this.deps.db.$transaction([
-        this.deps.db.match.updateMany({ where: { lobbyId, status: "playing" }, data: { status: "aborted", finishedAt: new Date(now) } }),
-        this.deps.db.match.create({
-          data: { id: matchId, lobbyId, seed, playerHandleSecret, startedAt: new Date(now), seatUsers, seatNames,
-            log: match.record().log as unknown as Prisma.InputJsonValue, status: "playing",
-            ...(aiPresenter ? { checkpointAt: new Date(match.checkpointAt) } : {}) },
-        }),
-        this.deps.db.lobby.update({ where: { id: lobbyId }, data: { status: "playing" } }),
-      ]);
-      Object.assign(room, { match, matchId, seatUsers, seatNames, finishedSaved: false, hostId: row.hostId, presenterId: row.members.find(m => m.role === "presenter")?.userId ?? null, playerIds: new Set(players), presence: null, presenterOnline: aiPresenter ? true : null, screenOnline });
-      room.agentCheckpointAt = aiPresenter ? match.checkpointAt : null;
-      room.agent.resetComments();
-      await this.syncPresence(room);
-      await this.afterMatchChange(room);
-      const dto = await this.publishLobby(room);
-      this.publishMatch(room);
-      return dto;
+      if (row.status !== "finished") return this.startMatch(row);
+      const bots = await this.botOwners(row);
+      return this.lockAccounts(bots.keys(), async () => {
+        await this.requireRematchSeats(row, bots);
+        return this.startMatch(row);
+      });
     });
+  }
+
+  private async startMatch(row: LobbyRow): Promise<LobbyDto> {
+    const lobbyId = row.id;
+    if (row.status === "playing") throw conflict("already_playing", "Партия уже идёт");
+    if (row.status === "closed") throw conflict("closed", "Лобби закрыто");
+    const config = row.config as unknown as ConfigDocument;
+    const { game, min, max } = this.seatsOf(config);
+    if (row.members.some(member => member.botNumber !== null && !member.botKeyHash)) {
+      throw conflict("bot_reserved", "Сначала подключите ИИ к его месту или снимите резерв");
+    }
+    const players = row.members.filter((m) => m.role === "player").map((m) => m.userId);
+    const room = await this.room(lobbyId);
+    await this.expireAgent(room, this.deps.now());
+    const aiPresenter = room.agentAssignment?.role === "presenter";
+    if (aiPresenter && room.agent.status !== "connected") throw conflict("presenter_offline", "Сначала подключите ИИ-ведущего");
+    if (config.game === "quizor" && (config.rules as { presenter?: string }).presenter === "required" && !aiPresenter && !row.members.some(m => m.role === "presenter")) {
+      throw conflict("presenter_required", "Для этого квиза назначьте ведущего");
+    }
+    if (players.length < min || players.length > max) {
+      throw conflict("not_enough_players", min === max ? `Нужно ровно ${min} игрока` : `Нужно от ${min} до ${max} игроков`);
+    }
+    let seatUsers = players;
+    const prev = room.seatUsers;
+    if (prev.length === players.length && prev.every((u) => players.includes(u))) seatUsers = [...prev.slice(1), ...prev.slice(0, 1)];
+    const now = this.deps.now();
+    const seed = randomSeed();
+    const seatNames = seatUsers.map((id) => this.memberName(row.members.find((m) => m.userId === id)!));
+    const playerHandleSecret = randomString(48);
+    const match = Match.start({ game, config, seats: seatUsers.length, seed, startedAt: now, makePlayerHandle: makePlayerHandles(playerHandleSecret) });
+    if (aiPresenter && match.currentPhase === "playing") {
+      const result = match.dispatchControl("system", { type: "presenter-presence", online: true, requireAssignment: true }, now);
+      if (!result.ok) throw conflict(result.error.code, result.error.message);
+    }
+    const screenOnline = game.sharedScreen ? this.isConnected(room, row.hostId) : null;
+    if (screenOnline !== null && match.currentPhase === "playing") {
+      const result = match.dispatchControl("system", { type: "screen", shared: !seatUsers.includes(row.hostId), online: screenOnline }, now);
+      if (!result.ok) throw conflict(result.error.code, result.error.message);
+    }
+    const matchId = newId("mat");
+    await this.deps.db.$transaction([
+      this.deps.db.match.updateMany({ where: { lobbyId, status: "playing" }, data: { status: "aborted", finishedAt: new Date(now) } }),
+      this.deps.db.match.create({
+        data: { id: matchId, lobbyId, seed, playerHandleSecret, startedAt: new Date(now), seatUsers, seatNames,
+          log: match.record().log as unknown as Prisma.InputJsonValue, status: "playing",
+          ...(aiPresenter ? { checkpointAt: new Date(match.checkpointAt) } : {}) },
+      }),
+      this.deps.db.lobby.update({ where: { id: lobbyId }, data: { status: "playing" } }),
+    ]);
+    Object.assign(room, { match, matchId, seatUsers, seatNames, finishedSaved: false, hostId: row.hostId, presenterId: row.members.find(m => m.role === "presenter")?.userId ?? null, playerIds: new Set(players), presence: null, presenterOnline: aiPresenter ? true : null, screenOnline });
+    room.agentCheckpointAt = aiPresenter ? match.checkpointAt : null;
+    room.agent.resetComments();
+    await this.syncPresence(room);
+    await this.afterMatchChange(room);
+    const dto = await this.publishLobby(room);
+    this.publishMatch(room);
+    return dto;
   }
 
   close(user: UserDto, lobbyId: string, moderate = false): Promise<LobbyDto> {

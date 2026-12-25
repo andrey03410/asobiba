@@ -1,7 +1,6 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
-
-const testRoot = resolve(import.meta.dirname, "storage/test");
+import { TEST_ROOT as testRoot } from "./scripts/test-setup";
 
 export default defineConfig({
   test: {

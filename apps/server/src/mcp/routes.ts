@@ -6,6 +6,7 @@ import type { Services } from "../app";
 import { CONFIG_REQUEST_BODY_BYTES } from "../configs/service";
 import { createPlayerServer } from "./player";
 import { FailureLimiter } from "../auth/rate-limit";
+import { playerPolicy } from "../policy";
 import { createMcpServer } from "./server";
 
 /** Stateless transport. Each POST selects its own server-side authority. */
@@ -28,9 +29,12 @@ export function registerMcpRoutes(app: FastifyInstance, s: Services): void {
       const identity = await s.db.user.findUnique({ where: { id: user.id }, select: { kanameSubject: true } });
       if (identity?.kanameSubject) await recordActivity(s, identity.kanameSubject);
     }
-    const server = identity?.scope === "organizer" ? createMcpServer(identity.user, s) : createPlayerServer(user, s, () => {
-      joins.check([req.ip]);
-      joins.fail([req.ip]);
+    const server = identity?.scope === "organizer" ? createMcpServer(identity.user, s) : createPlayerServer(user, s, async () => {
+      // Several players of one account share a computer, so an account is counted by itself.
+      if (user && (await playerPolicy(s.db, user.id)).maxAiPlayers === null) return;
+      const key = user ? `user:${user.id}` : req.ip;
+      joins.check([key]);
+      joins.fail([key]);
     }, identity?.tokenId);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     reply.hijack();

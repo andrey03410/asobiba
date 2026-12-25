@@ -124,4 +124,32 @@ describe("seat-only MCP", () => {
       }),
     ).rejects.toThrow();
   });
+
+  it("runs several players over one connection at once and reports the account limit", async () => {
+    const owner = await signUp(t, "owner");
+    const { secret } = await t.services.auth.createToken(owner.user.id, "Игроки", "player");
+    const client = await connect(secret);
+    const { lobby } = await call(client, "lobby_create", {
+      preset: { gameId: "tic-tac-toe", presetId: "classic", players: 4 },
+      player: { name: "Резерв" },
+    });
+    await t.services.lobbies.removeBot(owner.user, lobby.id, lobby.members[1].userId);
+    const join = async (url: string, name: string) =>
+      call(client, "agent_join_by_link", { url, name, attempt: (await call(client, "agent_prepare_join")).attempt });
+    const seats = await Promise.all(["Рин", "Мику", "Рэй"].map((name) => join(lobby.url, name)));
+    expect(new Set(seats.map((seat) => seat.key)).size).toBe(3);
+    await t.services.lobbies.start(owner.user, lobby.id);
+    // All three long polls stay open together on the single connection.
+    const cursors = await Promise.all(seats.map(({ key }) => call(client, "agent_wait", { lobbyId: lobby.id, key, timeoutMs: 0 })));
+    const waits = seats.map(({ key }, i) => call(client, "agent_wait", { lobbyId: lobby.id, key, after: cursors[i].event.cursor, timeoutMs: 10_000 }));
+    await t.services.lobbies.action(owner.user, lobby.id, { type: "place", row: 0, col: 0 });
+    const events = await Promise.all(waits);
+    expect(events.map((entry) => entry.event.seat)).toEqual(cursors.map((entry) => entry.event.seat));
+    expect(events.filter((entry) => entry.event.kind === "turn")).toHaveLength(1);
+
+    const second = await t.services.lobbies.create(owner.user, { config: { sdk: 1, game: "tic-tac-toe", gameVersion: 1, rules: { players: 4 } } });
+    await join(second.url, "Кай");
+    await join(second.url, "Хару");
+    await expect(join(second.url, "Лишний")).rejects.toThrow(/ai_player_quota/);
+  });
 });
