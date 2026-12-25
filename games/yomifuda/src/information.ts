@@ -29,7 +29,7 @@ export function summarizeYomifudaConfig({ rules: r }: ConfigDocument<YomifudaRul
   return {
     players: { min: r.players, max: r.players }, objective: "Набрать больше очков за всю колоду.",
     turn: "Все тайно выбирают свою карту; раскрытие начинается после подтверждения всех.",
-    victory: `Максимум активного показателя, затем сумма только разделивших максимум. Победителю ${r.winPoints}, при равенстве сумм каждому победителю ${r.tiePoints}.`,
+    victory: `В партии побеждает тот, у кого больше очков, при равенстве победа общая. В бою — максимум активного показателя, затем сумма только разделивших максимум. Победителю ${r.winPoints}, при равенстве сумм каждому победителю ${r.tiePoints}.`,
     highlights: [`${r.deckSize} карт, ${r.deckSize / r.players} боёв, рука ${r.handSize}.`, "Оценки скрыты, без равного бюджета и балансировки рук."],
     sections: [
       { id: "attributes", title: "Показатели", items: r.attributes.map((a) => `${a.label}${a.description ? `: ${a.description}` : ""}`) },

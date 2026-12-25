@@ -238,3 +238,17 @@ it("does not count seats of a revoked token", async () => {
   await auth.revokeToken(user.id, old!.token.id);
   await join(rooms[1]!.url, fresh!.token.id);
 });
+
+it("keeps a simultaneous decision valid when another seat decides first, but never twice", async () => {
+  const { user } = await signUp(test, "owner");
+  const svc = test.services.lobbies;
+  const { url, id } = await svc.create(user, { config: presetDocument(yomifuda, yomifuda.presets[0]) });
+  const [first, second] = [await svc.joinBot(url, { name: "Рин", attempt: randomString(40) }), await svc.joinBot(url, { name: "Мику", attempt: randomString(40) })];
+  await svc.start(user, id);
+  const see = async (key: string) => (await svc.botWait(id, key, 0, 0)).event!;
+  const play = (event: Awaited<ReturnType<typeof see>>) => ({ type: "play", round: 1, cardId: (event.state.hand as { cardId: string }[])[0]!.cardId });
+  const [a, b] = [await see(first.key), await see(second.key)];
+  await svc.botAct(id, second.key, b.cursor, play(b));
+  await svc.botAct(id, first.key, a.cursor, play(a));
+  await expect(svc.botAct(id, first.key, a.cursor, play(a))).rejects.toMatchObject({ code: "stale_agent_event" });
+});

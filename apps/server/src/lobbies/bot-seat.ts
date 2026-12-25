@@ -12,7 +12,7 @@ export const BOT_INSTRUCTIONS: Record<BotDifficulty, string> = {
   low: "Играй как новичок. Выбирай понятный ход по текущей ситуации и ближайшей цели.",
   medium: "Проверь очевидную угрозу и возможность выиграть. Учитывай ближайший ответ соперника.",
   high: "Держи план на партию. Сравни три хода из moves, оцени риск и ответ соперников, затем выбирай.",
-  maximum: "Играй на победу. Обнови план, просмотри все страницы ходов, сравни не меньше пяти кандидатов и ответ соперника на каждый. Следи за secondsLeft.",
+  maximum: "Играй на победу. Обнови план, просмотри все страницы ходов, сравни до пяти разных кандидатов и ответ соперника на каждый. Следи за secondsLeft.",
 };
 export const BOT_PLAYBOOK: Record<BotDifficulty, string[]> = {
   low: [BOT_INSTRUCTIONS.low],
@@ -27,7 +27,7 @@ export const BOT_PLAYBOOK: Record<BotDifficulty, string[]> = {
     "В начале партии прочитай правила и strategy, посчитай, что приносит победу именно в этой партии, и составь план на несколько ходов.",
     "Каждый ход: сверь board и state с планом, назови главную угрозу и главную возможность.",
     "Если moves.pages больше одной, просмотри остальные через agent_moves, пока хватает secondsLeft. Свою идею проверь через agent_moves с action.",
-    "Отбери не меньше пяти разных кандидатов: сильнейший прямо сейчас, лучшая позиция на будущее, лучшая помеха сопернику.",
+    "Отбери до пяти разных кандидатов, если столько есть: сильнейший прямо сейчас, лучшая позиция на будущее, лучшая помеха сопернику.",
     "Для каждого представь самый неприятный ответ соперника и свой следующий ход. Большой outcome сейчас не всегда лучший ход.",
     "Скрытое оцени сам по открытым данным и history, назови себе вероятности.",
     "Мало времени — сыграй лучшего из уже проверенных. После хода запиши одну строку плана для себя.",
@@ -101,10 +101,10 @@ export function playerSnapshot(match: Match | null, matchId: string | null, seat
     ...match.game.playerState(game, seat),
     match: {
       phase: view.phase, players: names, yourSeat: seat, waitingFor: view.currentSeats,
-      ...(view.rounds > 1 ? { round: view.round, rounds: view.rounds, scores: view.scores } : {}),
+      ...(view.rounds > 1 ? { round: view.round, rounds: view.rounds, roundWins: view.scores } : {}),
       ...(view.turnDeadline !== null ? { turnDeadline: view.turnDeadline } : {}),
       ...(view.phase !== "playing" && view.lastRound ? { lastRound: view.lastRound } : {}),
-      ...(view.result ? { result: view.result } : {}),
+      ...(view.result ? { result: { winners: view.result.winners, draw: view.result.draw, roundWins: view.result.scores } } : {}),
     },
   };
   return { kind: view.phase === "finished" ? "finished" : actions.length ? "turn" : "observation", matchId, seat, state, actions };
@@ -175,6 +175,9 @@ export function playerBrief(game: AnyGame, config: ConfigDocument, difficulty: B
   };
 }
 
+const waiting = (event: Snapshot) => (event.state.match as { waitingFor?: number[] } | undefined)?.waitingFor ?? [];
+const decisionOf = (event: Snapshot) => [event.matchId, (event.state.match as { round?: number } | undefined)?.round, event.kind, event.actions];
+
 export class BotConnection {
   expiresAt = 0;
   /** The match whose rules this connection has already received. */
@@ -197,8 +200,21 @@ export class BotConnection {
     return { ...snapshot, cursor: this.cursor };
   }
 
+  private delivered: { cursor: number; decision: unknown } | null = null;
+
+  /** Remembers the choice the player is thinking about when others decide at the same time. */
+  deliver(event: Snapshot & { cursor: number }) {
+    this.delivered = event.kind === "turn" && waiting(event).length > 1 ? { cursor: event.cursor, decision: decisionOf(event) } : null;
+  }
+
+  /** Another seat was faster, but this seat still has the very same choice: its decision stands. */
+  stillOpen(cursor: number, event: Snapshot) {
+    return this.delivered?.cursor === cursor && isDeepStrictEqual(this.delivered.decision, decisionOf(event));
+  }
+
   invalidate() {
     this.previous = null;
+    this.delivered = null;
     this.notify();
   }
 

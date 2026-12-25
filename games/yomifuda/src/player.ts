@@ -7,7 +7,7 @@ export function yomifudaGuide(rules: YomifudaRules): PlayerGuide {
   return {
     state: {
       phase: "choose — все тайно выбирают карту, reveal — карты раскрываются, review — результат открыт и ждёт подтверждений, finished — колода сыграна",
-      battle: "номер боя", battles: "всего боёв в партии",
+      battle: "номер боя; в действиях это round", battles: "всего боёв в партии",
       attribute: "показатель этого боя: сравнивается только он",
       hand: "ваши карты: cardId для хода, имя, аниме, версия персонажа и картинка для agent_media",
       players: "очки, число карт в руке, сделан ли выбор (played) и подтверждение (ready) каждого места",

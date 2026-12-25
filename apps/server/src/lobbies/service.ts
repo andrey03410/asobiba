@@ -607,6 +607,7 @@ export class LobbyService {
         const first = room.match && event.seat !== null && bot.briefed !== room.matchId;
         const brief = first ? playerBrief(room.match!.game, room.match!.config, difficulty, room.match, event.seat) : undefined;
         if (first) bot.briefed = room.matchId;
+        bot.deliver(event);
         return { result: { event: playerEvent(room.match, event), ...(brief ? { brief } : {}), instructions } };
       }
       const remaining = deadline - Date.now();
@@ -674,7 +675,7 @@ export class LobbyService {
       const now = this.deps.now();
       await this.advanceForPlayer(room, now);
       const event = this.botEvent(room, member.userId, bot, false);
-      if (!room.match || event.cursor !== cursor || event.kind !== "turn" || event.seat === null)
+      if (!room.match || event.kind !== "turn" || event.seat === null || (event.cursor !== cursor && !bot.stillOpen(cursor, event)))
         throw conflict("stale_agent_event", "Получите актуальное состояние своего места");
       const type = action && typeof action === "object" && "type" in action ? action.type : undefined;
       if (!event.actions.some(form => form.type === type)) throw badRequest("bad_action", `Это действие сейчас недоступно. Доступны: ${[...new Set(event.actions.map(form => form.type))].join(", ")}.`);
