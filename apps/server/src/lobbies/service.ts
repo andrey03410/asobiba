@@ -13,7 +13,7 @@ import type { Env } from "../env";
 import { hasViewMedia, viewMediaRefs } from "../games/media-refs";
 import { badRequest, conflict, forbidden, notFound } from "../http-errors";
 import { newId, randomSeed, randomString, sha256 } from "../ids";
-import { BOT_INSTRUCTIONS, BOT_LEASE_MS, BotConnection, botKey, botOptions, checkMove, flatAction, insertBot, makePlayerHandles, parseBotLink, playerBrief, playerEvent, playerSnapshot, seatProjection } from "./bot-seat";
+import { BOT_INSTRUCTIONS, BOT_LEASE_MS, BotConnection, botKey, botOptions, checkMove, flatAction, insertBot, makePlayerHandles, parseBotLink, playerBrief, playerEvent, playerSnapshot, seatProjection, unavailable } from "./bot-seat";
 import { LobbyAgent, type AgentEvent } from "./agent";
 
 export interface Subscriber {
@@ -604,10 +604,11 @@ export class LobbyService {
       const difficulty = member.botDifficulty as BotDifficulty, instructions = BOT_INSTRUCTIONS[difficulty];
       if (after !== event.cursor) {
         // The rules travel with the first event of a match, so a reconnected or a rematch player always has them.
-        const first = room.match && event.seat !== null && bot.briefed !== room.matchId;
+        // after: 0 means the player has nothing yet: a new chat on the same seat or a lost first answer.
+        const first = room.match && event.seat !== null && (after === 0 || bot.briefed !== room.matchId);
         const brief = first ? playerBrief(room.match!.game, room.match!.config, difficulty, room.match, event.seat) : undefined;
         if (first) bot.briefed = room.matchId;
-        bot.deliver(event);
+        bot.deliver(event, room.match?.decisionKey);
         return { result: { event: playerEvent(room.match, event), ...(brief ? { brief } : {}), instructions } };
       }
       const remaining = deadline - Date.now();
@@ -654,7 +655,7 @@ export class LobbyService {
     return this.botTurn(lobbyId, key, controllerId, (match, seat, event) => {
       if (event.kind !== "turn") throw conflict("no_turn", "Сейчас не ваш ход. Продолжайте agent_wait.");
       return input.action
-        ? { cursor: event.cursor, check: checkMove(match, seat, input.action) }
+        ? { cursor: event.cursor, check: checkMove(match, seat, event.actions, input.action) }
         : { cursor: event.cursor, moves: movePage(match.game, seatProjection(match, seat).game, seat, event.actions, input.page) };
     });
   }
@@ -675,10 +676,10 @@ export class LobbyService {
       const now = this.deps.now();
       await this.advanceForPlayer(room, now);
       const event = this.botEvent(room, member.userId, bot, false);
-      if (!room.match || event.kind !== "turn" || event.seat === null || (event.cursor !== cursor && !bot.stillOpen(cursor, event)))
+      if (!room.match || event.kind !== "turn" || event.seat === null || (event.cursor !== cursor && !bot.stillOpen(cursor, event, room.match.decisionKey)))
         throw conflict("stale_agent_event", "Получите актуальное состояние своего места");
       const type = action && typeof action === "object" && "type" in action ? action.type : undefined;
-      if (!event.actions.some(form => form.type === type)) throw badRequest("bad_action", `Это действие сейчас недоступно. Доступны: ${[...new Set(event.actions.map(form => form.type))].join(", ")}.`);
+      if (!event.actions.some(form => form.type === type)) throw unavailable(event.actions);
       const result = room.match.dispatchPlayer(event.seat, action, now);
       if (!result.ok) throw badRequest(result.error.code, result.error.code === "bad_action"
         ? "Поля действия не подходят. Передайте {type, ...поля} из moves со значениями, которые там разрешены." : result.error.message);

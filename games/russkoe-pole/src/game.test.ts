@@ -615,3 +615,16 @@ it("counts the open part of a risky choice for an AI player", () => {
   const moves = russkoePole.playerActions(view, 0).filter(move => move.type === "roulette");
   expect(moves.map(move => russkoePole.playerOutcome(view, 0, move))).toEqual([1, 2, 3, 4].map(n => ({ gain: n * 100, risk: `${n * 25} %` })));
 });
+
+it("tells an AI player every open consequence of a sector", () => {
+  const guide = (sector: object) => {
+    const wheel = [sector, sector, sector, { type: "points", value: 100 }], state = play({ wheel }, 2, [{ seat: 0, action: { type: "spin" } }]);
+    return [russkoePole.playerGuide(rules({ wheel })).actions.spin, JSON.stringify(russkoePole.playerState(russkoePole.view(state, 0), 0))];
+  };
+  const variants = [["roulette", { consequence: "lose-match" }, { consequence: "zero-round" }], ["math", { penalty: 100 }, { penalty: 900 }], ["math", { maxMultiplier: 2 }, { maxMultiplier: 5 }],
+    ["multiplier", { miss: "half" }, { miss: "none" }], ["chance", { then: "pass" }, { then: "again" }]] as const;
+  for (const [type, one, two] of variants) expect(guide({ type, ...one })[0], type).not.toBe(guide({ type, ...two })[0]);
+  const actions = (patch: object) => JSON.stringify(russkoePole.playerGuide(rules(patch)).actions);
+  expect(actions({ scoring: { threeGuesses: true } })).not.toBe(actions({}));
+  expect(actions({ super: { modifiers: { vowelLimit: 2 } } })).toContain("не больше 2");
+});

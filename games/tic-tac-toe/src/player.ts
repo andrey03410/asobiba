@@ -1,13 +1,13 @@
 import { seatMark, textBoard, type PlayerActionForm, type PlayerGuide, type PlayerOutcome, type PlayerState } from "@asobiba/sdk";
 import type { TttView } from "./game";
-import { BLOCKED, EMPTY, indexOf, landingRow, runThrough, type TttRules } from "./rules";
+import { allLines, BLOCKED, EMPTY, indexOf, landingRow, runThrough, type TttRules } from "./rules";
 
 const DIRECTION = { horizontal: "по строке", vertical: "по столбцу", diagonal: "по диагонали ↘", antiDiagonal: "по диагонали ↙" };
 
 export function tttGuide(rules: TttRules): PlayerGuide {
   const { line, mode, misere, directions } = rules.win;
   const per = rules.turns.movesPerTurn, first = rules.turns.firstTurnMoves ?? per;
-  const gravity = rules.placement === "gravity", turn = `За ход ставится фигур: ${per}${first !== per ? `, на самом первом ходу партии ${first}` : ""}.`;
+  const gravity = rules.placement === "gravity", turn = `За ход ставится фигур: ${per}${first !== per ? `, на первом ходу раунда ${first}` : ""}.`;
   return {
     board: "Строки сверху вниз, столбцы слева направо, счёт с нуля. A — фигура места 0, B — места 1 и так далее. Точка — пусто, # — закрытая клетка.",
     state: {
@@ -21,7 +21,7 @@ export function tttGuide(rules: TttRules): PlayerGuide {
     outcome: {
       ...(gravity ? { row: "строка, куда упадёт фигура" } : {}),
       run: `самый длинный ряд ваших фигур через эту клетку; для линии нужно ${line}`,
-      completes: misere ? "true — ход собирает вашу линию, в мизере это плохо для вас" : "true — ход собирает вашу линию",
+      completes: misere ? "true — ход добавляет вам линию, в мизере это плохо для вас" : "true — ход добавляет вам линию",
       error: "почему сюда поставить нельзя",
       blocks: "буквы соперников, которые собрали бы линию, поставив сюда свою фигуру",
     },
@@ -60,15 +60,15 @@ export function tttOutcome(view: TttView, seat: number, move: PlayerActionForm):
   const inside = Number.isInteger(row) && Number.isInteger(col) && row >= 0 && col >= 0 && row < view.height && col < view.width;
   const index = indexOf(view.width, row, col);
   if (!inside || view.cells[index] !== EMPTY) return { error: inside || view.placement === "gravity" ? "Клетка или столбец заняты" : "Нет такой клетки" };
-  const longest = (owner: number) => {
-    const cells = [...view.cells];
-    cells[index] = owner;
-    return Math.max(...view.win.directions.map((d) => runThrough(cells, view.width, view.height, row, col, d).length));
-  };
+  const place = (owner: number) => { const cells = [...view.cells]; cells[index] = owner; return cells; };
+  const longest = (owner: number) => { const cells = place(owner); return Math.max(...view.win.directions.map((d) => runThrough(cells, view.width, view.height, row, col, d).length)); };
+  // A longer run is still the same line, so the lines themselves are counted. Only a long enough run can add one.
+  const lines = (cells: readonly number[], owner: number) => allLines(cells, view.width, view.height, view.win.line, view.win.directions).filter((line) => line.seat === owner).length;
+  const adds = (owner: number) => longest(owner) >= view.win.line && lines(place(owner), owner) > lines(view.cells, owner);
   const run = longest(seat);
   return {
     ...(view.placement === "gravity" ? { row } : {}),
-    run, completes: run >= view.win.line,
-    blocks: Array.from({ length: view.seats }, (_, other) => other).filter((other) => other !== seat && longest(other) >= view.win.line).map(seatMark).join(""),
+    run, completes: adds(seat),
+    blocks: Array.from({ length: view.seats }, (_, other) => other).filter((other) => other !== seat && adds(other)).map(seatMark).join(""),
   };
 }

@@ -413,6 +413,11 @@ export class Match {
     this.resetTurnTimer(at, forceTimerReset);
   }
 
+  /** Changes with every new decision of the game. Others deciding at the same time do not change it. */
+  get decisionKey(): string {
+    return `${this.round}:${this.currentTurnKey()}`;
+  }
+
   private currentTurnKey(): string {
     if (this.game.turnId) return String(this.game.turnId(this.state));
     return this.game.currentSeats(this.state).join(",");

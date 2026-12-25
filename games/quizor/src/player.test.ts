@@ -71,4 +71,43 @@ describe("opaque Quizor seat identities", () => {
     expect(entry!.answers.map(a => a.answer[0]!.value)).toEqual(["Земля", "Марс"]);
     expect(JSON.stringify(entry)).not.toContain("earth");
   });
+
+  const quiz = (defaults: Record<string, unknown>) => ({ ...presetDocument(quizor, quizor.presets.find(preset => preset.id === "classic")!), rules: quizor.rulesSchema.parse({
+    players: { min: 2, max: 2 }, defaults: { timers: { answerSeconds: 5, buzzSeconds: 5, revealSeconds: 1, preloadSeconds: 0 }, ...defaults },
+    rounds: [{ id: "r", questions: ["one", "two"].map(id => ({ id, prompt: `Вопрос ${id}`, fields: [{ id: "f", type: "choice", options: [
+      { id: "author-right", text: "Да", grade: "correct" }, { id: "author-wrong", text: "Нет" }] }] })) }] }) });
+  const until = (match: Match, ready: (view: QuizorView) => boolean) => {
+    for (let i = 0; i < 60 && !ready(match.view(0).game as QuizorView); i++) match.advance(match.nextWakeAt() ?? match.checkpointAt + 1000);
+    return match.view(0).game as QuizorView;
+  };
+
+  it("gives a buzzer on the next question another decision key although the form is the same", () => {
+    const match = Match.start({ game: quizor, config: quiz({ mode: "buzz", appeals: false }), seats: 2, startedAt: 100, seed: 1 });
+    const buzz = () => JSON.stringify(quizor.playerActions(match.projectPlayerView(0, match.view(0), match.checkpointAt) as QuizorView, 0).filter(form => form.type === "buzz"));
+    until(match, view => view.legal.includes("buzz")); const first = [match.decisionKey, buzz()];
+    until(match, view => view.questionNumber === 2 && view.legal.includes("buzz"));
+    expect(buzz()).toBe(first[1]); expect(match.decisionKey).not.toBe(first[0]);
+  });
+
+  it.each([["shared", {}], ["self", { pacing: "self" }]])("writes names, never author codes, into the history (%s pace)", (_name, defaults) => {
+    const match = Match.start({ game: quizor, config: quiz(defaults), seats: 2, startedAt: 100, seed: 1 });
+    until(match, view => view.canAnswer);
+    for (const seat of [0, 1]) expect(match.dispatch(seat, { type: "answer", questionId: "one", answers: { f: seat ? "author-wrong" : "author-right" } }, match.checkpointAt).ok).toBe(true);
+    until(match, view => view.history.length > 0);
+    const text = JSON.stringify(match.playerHistory(0));
+    expect(text).toContain("Да"); expect(text).toContain("Нет"); expect(text).not.toContain("author-");
+  });
+
+  it("keeps the answers of others out of the whole context when the quiz hides them", () => {
+    const context = (other: string) => {
+      const match = Match.start({ game: quizor, config: quiz({ showAnswers: false }), seats: 2, startedAt: 100, seed: 1 });
+      until(match, view => view.canAnswer);
+      match.dispatch(0, { type: "answer", questionId: "one", answers: { f: "author-right" } }, match.checkpointAt);
+      match.dispatch(1, { type: "answer", questionId: "one", answers: { f: other } }, match.checkpointAt);
+      until(match, view => view.history.length > 0);
+      return JSON.stringify(match.playerHistory(0));
+    };
+    expect(context("author-wrong")).not.toContain("Нет");
+    expect(JSON.parse(context("author-wrong"))[0].answers.map((a: { seat: number }) => a.seat)).toEqual([0]);
+  });
 });

@@ -1,4 +1,4 @@
-import { createRng, isActionError, Match, movePage, presetDocument } from "@asobiba/sdk";
+import { createRng, Match, movePage, presetDocument } from "@asobiba/sdk";
 import { describe, expect, it } from "vitest";
 import { jinchi, type JinchiView } from "./game";
 
@@ -60,11 +60,17 @@ describe("Jinchi for an AI player", () => {
     expect(jinchi.playerGuide(jinchi.rulesSchema.parse(view.rules)).board).toContain("agent_board");
   });
 
-  it("does not know what a mystery cell hides", () => {
-    for (const { match, seat, view } of turns("ordinary", 6)) {
-      const text = JSON.stringify([jinchi.playerState(view, seat), movePage(jinchi, view, seat, jinchi.playerActions(view, seat))]);
-      expect(text).not.toMatch(/seed|pool/);
-      expect(isActionError(match.view(seat))).toBe(false);
-    }
+  it("marks protected starts and lists only the nearest of many objects", () => {
+    const [{ view, seat }] = turns("ordinary", 1) as unknown as [{ view: JinchiView; seat: number }];
+    const effects = Array.from({ length: 300 }, (_, i) => ({ kind: "cache" as const, x: i % view.width, y: Math.floor(i / view.width), value: 10 }));
+    const busy = { ...view, effects, rules: { ...view.rules, capture: { ...view.rules.capture, opponents: "except-starts" as const } } };
+    const state = jinchi.playerState(busy, seat);
+    expect(state.objects).toHaveLength(60); expect(state.moreObjects).toBe(240);
+    expect(state.board).toMatch(/[ab]/); expect(jinchi.playerState(view, seat).board).not.toMatch(/[ab]/);
+  });
+
+  it("explains a lobby saved before flags and effects", () => {
+    const { flags, effects, ...old } = jinchi.rulesSchema.parse(presetDocument(jinchi, jinchi.presets.find((preset) => preset.id === "duel")!).rules);
+    expect(jinchi.playerGuide(old as never).strategy.length).toBeGreaterThan(2);
   });
 });

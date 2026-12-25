@@ -67,11 +67,24 @@ const PHASES: Record<Exclude<PoleView["phase"], "done">, string> = {
 function sectorText(sector: Sector): string {
   switch (sector.type) {
     case "points": return `Очки: ${sector.value} за каждую такую букву`;
-    case "multiplier": return `Множитель: ${sector.base === "round" ? "очки раунда" : "все очки"} ×(1 + ${sector.k - 1} за каждую такую букву)`;
-    case "bankrupt": return "Банкрот"; case "zero": return "Ноль"; case "plus": return "Плюс"; case "prize": return "Приз"; case "chance": return "Шанс"; case "roulette": return "Рулетка";
-    case "math": return "Счёт"; case "steal": return "Кража"; case "swap": return "Обмен"; case "hint": return "Подсказка";
+    case "multiplier": return `Множитель: ${sector.base === "round" ? "очки раунда" : "все очки"} ×(1 + ${sector.k - 1} за каждую такую букву)${sector.miss === "half" ? `, при промахе ${sector.base === "round" ? "очки раунда" : "общие очки"} делятся пополам` : ""}`;
+    case "bankrupt": return `Банкрот: сгорают ${sector.loss === "round" ? "очки раунда" : sector.loss === "all" ? "все очки" : `${Math.round(sector.share * 100)} % всех очков`}`;
+    case "zero": return `Ноль${sector.penalty ? `: штраф ${sector.penalty}` : ""}`;
+    case "plus": return "Плюс: открыть любую клетку";
+    case "prize": return `Приз: от ${sector.min} до ${Math.max(sector.min, sector.max)} деньгами или чёрный ящик`;
+    case "chance": return `Шанс: +${sector.amount}`;
+    case "roulette": return `Рулетка: ${sector.bulletValue} за патрон, гнёзд ${sector.capacity}${sector.hostChance ? `, после удачи ведущий стреляет сам с шансом ${Math.round(sector.hostChance * 100)} %` : ""}. Выстрел: ${{
+      "eliminate-round": "вы выбываете до следующего слова", "lose-match": "вы выбываете из партии и теряете все очки", "zero-round": "сгорают очки раунда", "zero-all": "сгорают все очки" }[sector.consequence]}`;
+    case "math": return `Счёт: верный ответ умножает очки раунда, самый быстрый — на ${sector.maxMultiplier}, в конце времени — на 1; без очков раунда основа 100. Времени ${sector.seconds} с, ошибка или таймаут — минус ${sector.penalty}`;
+    case "steal": return `Кража: ${Math.round(sector.share * 100)} % общих очков соперника`;
+    case "swap": return "Обмен очками раунда с соперником";
+    case "hint": return "Подсказка: буква, которая есть в слове, видна только вам";
   }
 }
+const THEN = { guess: "затем буква или слово", pass: "ход переходит", again: "затем снова барабан" };
+const USUAL_THEN: Partial<Record<Sector["type"], keyof typeof THEN>> = { points: "guess", multiplier: "guess", bankrupt: "pass", zero: "pass" };
+/** Everything the open rules say about a sector, the next step included. */
+const sectorRule = (sector: Sector) => `${sectorText(sector)}; ${sector.type === "roulette" ? "после удачи " : ""}${THEN[sector.then ?? USUAL_THEN[sector.type] ?? "again"]}`;
 
 export function poleGuide(rules: PoleRules): PlayerGuide {
   const { scoring, chests, wheel } = rules, final = rules.super;
@@ -98,13 +111,13 @@ export function poleGuide(rules: PoleRules): PlayerGuide {
       finalists: "кто играет финал",
       lettersLeft: "сколько букв вы ещё можете взять", letters: "ваши буквы", peeked: "буквы соперника, которые вы подглядели",
       attemptsLeft: "сколько попыток ответа осталось",
-      crossword: "слова кроссворда: word — номер, pattern — буквы и закрытые клетки, crosses — общие клетки «моя позиция = слово:позиция», price — цена, takenBy — кто забрал",
+      crossword: "слова кроссворда: word — номер, pattern — буквы и закрытые клетки, crosses — общие клетки «моя позиция = слово:позиция», price — цена слова в Схватке, takenBy — кто забрал",
     },
     actions: {
-      spin: "Крутить барабан. Все секторы равновероятны, повторы сектора увеличивают шанс.",
+      spin: `Крутить барабан. Все секторы равновероятны. На нём ${wheel.length}: ${[...wheel.reduce((all, sector) => all.set(sectorRule(sector), (all.get(sectorRule(sector)) ?? 0) + 1), new Map<string, number>())].map(([text, count]) => count > 1 ? `[${text}] ×${count}` : `[${text}]`).join(", ")}.${final.enabled && final.modifiers.prizeWheel ? ` В суперигре барабан выбирает множитель приза: ${final.modifiers.wheel.join(", ")}.` : ""}`,
       "skip-spin": "Пропустить анимацию барабана. На игру не влияет.",
       letter: `Назвать букву. Есть в слове — открываются все такие, начисляется сектор, ход остаётся. Нет — ${miss}. Повтор — ${scoring.repeat === "half" ? "минус половина очков и " : ""}ход переходит.${rules.alphabet.yoAsYe ? " Ё считается буквой Е." : ""}`,
-      solve: `Назвать слово целиком. Верно — очки раунда и ещё ${scoring.wordBonus} ваши. Неверно — ${wrong}.`,
+      solve: `Назвать слово целиком. Верно — очки раунда и ещё ${scoring.wordBonus} ваши. Неверно — ${wrong}.${scoring.threeGuesses ? " Если вы один в раунде и уже угадали три буквы, можно только назвать слово." : ""}`,
       ...(has("plus") ? { plus: "Открыть клетку по номеру, вместе с ней откроются все такие же буквы." } : {}),
       ...(has("prize") ? { prize: "cash — случайная сумма, box — случайное событие чёрного ящика." } : {}),
       ...(boxes.includes("detector") ? { detector: "Купить детектор: он откроет все знаки, которых нет в алфавите." } : {}),
@@ -114,9 +127,9 @@ export function poleGuide(rules: PoleRules): PlayerGuide {
       ...(chests.enabled ? { chest: "Открыть одну шкатулку. Приз только в одной." } : {}),
       ...(crossword ? {
         super: "Играть суперигру или закончить партию со своими очками.",
-        letters: "Назвать буквы, которые откроются в кроссворде. Если буквы называют по одной, пустой список сразу переводит к ответу.",
+        letters: "Назвать буквы, которые откроются в кроссворде. Если буквы называют по одной, пустой список сразу переводит к ответу." + (final.modifiers.vowelLimit ? ` Гласных среди них не больше ${final.modifiers.vowelLimit}.` : ""),
         "buy-letter": `Купить право ещё на одну букву за ${final.modifiers.buyLetterCost}.`,
-        answer: "Ответить на кроссворд: один ответ на слово, по порядку, главное первым. Лишние варианты не помогают.",
+        answer: "Ответить на кроссворд: один ответ на слово, по порядку, главное первым. Лишние варианты не помогают. Верное главное слово выигрывает суперигру." + ` За каждое другое верное слово ещё ${final.prices.other}.`,
       } : {}),
       ...(race ? {
         sabotage: `Пакость за ${final.sabotage.cost}: freeze — пауза сопернику ${final.sabotage.freezeSeconds} с, fog — закрыть ему букву, peek — видеть его буквы, shield — отбить одну пакость, none — ничего.`,
@@ -124,8 +137,8 @@ export function poleGuide(rules: PoleRules): PlayerGuide {
       } : {}),
     },
     outcome: {
-      gain: "сколько очков принесёт ход", risk: "шанс выстрела, без учёта удачи из ящика: она делит его пополам", chance: "шанс приза",
-      cost: "цена", win: "ваши очки при победе", lose: "ваши очки при проигрыше", total: "ваши очки, если закончить", round: "ваши очки раунда после обмена", unknown: "что нельзя узнать заранее",
+      gain: "сколько очков принесёт ход", risk: "шанс выстрела, без учёта удачи из чёрного ящика: она вдвое уменьшает шанс от патронов, но не выстрел ведущего", chance: "шанс приза",
+      cost: "цена", win: "ваши очки при победе без доплаты за дополнительные слова", lose: "ваши очки при проигрыше", total: "ваши очки, если закончить", round: "ваши очки раунда после обмена", unknown: "что нельзя узнать заранее",
     },
     hidden: ["Закрытые буквы и ответ. Догадайтесь сами по вопросу, длине и открытым буквам.", "Что выпадет на барабане, в ящике и в шкатулке.", ...(race ? ["Буквы и пакости соперников до начала Схватки."] : [])],
     strategy: [
@@ -145,7 +158,7 @@ export function poleState(view: PoleView, seat: number): PlayerState {
     .sort((a, b) => a.row - b.row || a.col - b.col);
   const crossword = view.words.map((word, i) => {
     const cells = cellsOf(i);
-    return told({ word: i, main: word.main || null, question: word.question, length: word.length, price: word.price, takenBy: word.owner,
+    return told({ word: i, main: word.main || null, question: word.question, length: word.length, price: view.finalists.length > 1 ? word.price : null, takenBy: word.owner,
       pattern: cells.map((cell) => cell.open ? cell.ch : "_").join(""),
       crosses: cells.flatMap((cell, at) => cell.words.filter((other) => other !== i).map((other) => `${at} = ${other}:${cellsOf(other).indexOf(cell)}`)) });
   });
@@ -157,7 +170,7 @@ export function poleState(view: PoleView, seat: number): PlayerState {
       ...(crossword.length ? { crossword } : {
         wordNumber: view.wordIndex + 1, wordCount: view.wordCount, question: view.question,
         word: view.tiles.map((tile) => tile.open ? tile.ch : "_").join(""), called: view.called.join(""),
-        sector: sector ? sectorText(sector) : null,
+        sector: sector ? sectorRule(sector) : null,
       }),
       players: view.players.map(({ total, round, lives, words, out, outRound, pausedUntil }, i) => told({ seat: i, total, round, lives: lives || null, words, out: out || null, outRound: outRound || null, pausedUntil: pausedUntil || null })),
       note: view.players[seat]?.note,

@@ -97,7 +97,7 @@ describe("the player context contract", () => {
     expect(decisions).toBeGreaterThan(0);
   });
 
-  it.each(cases)("%s / %s derives the context from the seat projection alone", (_id, _preset, game, preset) => {
+  it.each(cases)("%s / %s builds the context as a pure function of the seat projection", (_id, _preset, game, preset) => {
     const config = presetDocument(game, preset);
     if (!validateConfig(catalog, config, { videoSnapshots: {} }).ok) return;
     walk(game, config, 11, 30, ({ seat, game: view, forms }) => {

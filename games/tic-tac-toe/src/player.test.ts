@@ -22,6 +22,21 @@ describe("tic-tac-toe for an AI player", () => {
     expect(tttState(view(match), first).board).toBe(`  0 1 2\n0 ${mark[first]} ${mark[first]} .\n1 ${mark[second]} ${mark[second]} .\n2 . . .`);
   });
 
+  it("does not call a longer run a new line when lines are counted", () => {
+    let grown = 0;
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const match = start("most-lines"), rng = createRng(seed);
+      while (match.currentPhase === "playing") {
+        const seat = match.view(0).currentSeats[0]!, before = view(match, seat), move = rng.pick(ticTacToe.playerActions(before, seat));
+        const outcome = tttOutcome(before, seat, move)!;
+        match.dispatch(seat, { type: move.type, ...move.fields }, 0);
+        expect(outcome.completes).toBe(view(match).lineCounts[seat]! > before.lineCounts[seat]!);
+        if (!outcome.completes && Number(outcome.run) >= before.win.line) grown++;
+      }
+    }
+    expect(grown).toBeGreaterThan(0);
+  });
+
   it.each(["connect-four", "trio", "misere"])("agrees with the rules on every move of %s", (id) => {
     const match = start(id), rng = createRng(4);
     for (let i = 0; i < 40 && match.currentPhase === "playing"; i++) {

@@ -12,7 +12,7 @@ export const BOT_INSTRUCTIONS: Record<BotDifficulty, string> = {
   low: "Играй как новичок. Выбирай понятный ход по текущей ситуации и ближайшей цели.",
   medium: "Проверь очевидную угрозу и возможность выиграть. Учитывай ближайший ответ соперника.",
   high: "Держи план на партию. Сравни три хода из moves, оцени риск и ответ соперников, затем выбирай.",
-  maximum: "Играй на победу. Обнови план, просмотри все страницы ходов, сравни до пяти разных кандидатов и ответ соперника на каждый. Следи за secondsLeft.",
+  maximum: "Играй на победу. Обнови план, просмотри несколько страниц ходов, сравни до пяти разных кандидатов и ответ соперника на каждый. Следи за secondsLeft.",
 };
 export const BOT_PLAYBOOK: Record<BotDifficulty, string[]> = {
   low: [BOT_INSTRUCTIONS.low],
@@ -26,7 +26,7 @@ export const BOT_PLAYBOOK: Record<BotDifficulty, string[]> = {
   maximum: [
     "В начале партии прочитай правила и strategy, посчитай, что приносит победу именно в этой партии, и составь план на несколько ходов.",
     "Каждый ход: сверь board и state с планом, назови главную угрозу и главную возможность.",
-    "Если moves.pages больше одной, просмотри остальные через agent_moves, пока хватает secondsLeft. Свою идею проверь через agent_moves с action.",
+    "Если moves.pages больше одной, просмотри ещё до пяти через agent_moves, пока хватает secondsLeft. Свою идею проверь через agent_moves с action.",
     "Отбери до пяти разных кандидатов, если столько есть: сильнейший прямо сейчас, лучшая позиция на будущее, лучшая помеха сопернику.",
     "Для каждого представь самый неприятный ответ соперника и свой следующий ход. Большой outcome сейчас не всегда лучший ход.",
     "Скрытое оцени сам по открытым данным и history, назови себе вероятности.",
@@ -144,11 +144,15 @@ export function playerEvent(match: Match | null, snapshot: Snapshot & { cursor: 
   };
 }
 
+export const unavailable = (available: readonly PlayerActionForm[]) =>
+  badRequest("bad_action", `Это действие сейчас недоступно. Доступны: ${[...new Set(available.map((form) => form.type))].join(", ")}.`);
+
 export interface MoveCheck { action: Record<string, unknown>; outcome: PlayerOutcome | null; note?: string }
 
 /** Consequences of the player's own idea. Computed from the seat projection, so it cannot confirm a hidden answer. */
-export function checkMove(match: Match, seat: number, action: Record<string, unknown>): MoveCheck {
+export function checkMove(match: Match, seat: number, available: readonly PlayerActionForm[], action: Record<string, unknown>): MoveCheck {
   const { type, ...fields } = flatAction(action) as Record<string, unknown>;
+  if (!available.some((form) => form.type === type)) throw unavailable(available);
   const outcome = match.game.playerOutcome(seatProjection(match, seat).game, seat, { type: String(type), fields });
   return { action: { type, ...fields }, outcome, ...(outcome ? {} : { note: "По открытым данным заранее посчитать нечего." }) };
 }
@@ -176,7 +180,6 @@ export function playerBrief(game: AnyGame, config: ConfigDocument, difficulty: B
 }
 
 const waiting = (event: Snapshot) => (event.state.match as { waitingFor?: number[] } | undefined)?.waitingFor ?? [];
-const decisionOf = (event: Snapshot) => [event.matchId, (event.state.match as { round?: number } | undefined)?.round, event.kind, event.actions];
 
 export class BotConnection {
   expiresAt = 0;
@@ -203,13 +206,13 @@ export class BotConnection {
   private delivered: { cursor: number; decision: unknown } | null = null;
 
   /** Remembers the choice the player is thinking about when others decide at the same time. */
-  deliver(event: Snapshot & { cursor: number }) {
-    this.delivered = event.kind === "turn" && waiting(event).length > 1 ? { cursor: event.cursor, decision: decisionOf(event) } : null;
+  deliver(event: Snapshot & { cursor: number }, key?: string) {
+    this.delivered = event.kind === "turn" && waiting(event).length > 1 ? { cursor: event.cursor, decision: [event.matchId, key, event.actions] } : null;
   }
 
   /** Another seat was faster, but this seat still has the very same choice: its decision stands. */
-  stillOpen(cursor: number, event: Snapshot) {
-    return this.delivered?.cursor === cursor && isDeepStrictEqual(this.delivered.decision, decisionOf(event));
+  stillOpen(cursor: number, event: Snapshot, key: string) {
+    return this.delivered?.cursor === cursor && isDeepStrictEqual(this.delivered.decision, [event.matchId, key, event.actions]);
   }
 
   invalidate() {

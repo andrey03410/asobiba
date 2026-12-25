@@ -4,9 +4,11 @@ import type { JinchiView } from "./game";
 import { countPlacements, dimensions, eachPlacement, placementError } from "./placement";
 import { diceSides, EMPTY, WALL, type EffectCell, type JinchiRules } from "./rules";
 
+/** Objects listed with coordinates; the rest are still marked on the board. */
+const OBJECT_LIMIT = 60;
 /** A bigger board is drawn in scale; agent_board shows any part of it cell by cell. */
 const FULL_BOARD_CELLS = 10_000;
-const OVERVIEW_SIDE = 80;
+const OVERVIEW_CELLS = 6_400;
 const WINDOW = { width: 60, height: 40 };
 /** Moves listed at once. A larger set is thinned evenly and any other cell can still be sent. */
 const LIST_LIMIT = 1_200;
@@ -16,12 +18,14 @@ const EFFECT_MARK: Record<EffectCell["kind"], string> = { cache: "+", trap: "-",
 const FLAG = "!";
 
 export function jinchiGuide(rules: JinchiRules): PlayerGuide {
-  const { capture, placement, flags, effects, end } = rules;
+  const { capture, placement, end } = rules;
+  // Lobbies created before flags and effects still play with their stored rules.
+  const flags = rules.flags ?? { mode: "off" }, effects = rules.effects ?? { cells: [] };
   const [a, b] = diceSides(rules);
   const known = new Set(effects.cells.map((cell) => cell.kind));
   const big = rules.map.width * rules.map.height > FULL_BOARD_CELLS;
   return {
-    board: `x — столбец слева направо, y — строка сверху вниз, счёт с нуля. Буква — территория места: A — место 0, B — место 1 и так далее. Точка — свободно, # — стена${flags.mode === "off" ? "" : `, ${FLAG} — флаг`}${known.size ? `. Спецклетки: ${[...known].map((kind) => `${EFFECT_MARK[kind]} — ${{ cache: "тайник", trap: "ловушка", reroll: "запасной бросок", lock: "скованность", mystery: "неизвестная" }[kind]}`).join(", ")}` : ""}.`
+    board: `x — столбец слева направо, y — строка сверху вниз, счёт с нуля. Буква — территория места: A — место 0, B — место 1 и так далее. ${capture.opponents === "except-starts" ? "Строчная буква — защищённая стартовая клетка, её не захватить. " : ""}Точка — свободно, # — стена${flags.mode === "off" ? "" : `, ${FLAG} — флаг`}${known.size ? `. Спецклетки: ${[...known].map((kind) => `${EFFECT_MARK[kind]} — ${{ cache: "тайник", trap: "ловушка", reroll: "запасной бросок", lock: "скованность", mystery: "неизвестная" }[kind]}`).join(", ")}` : ""}.`
       + (big ? " Карта большая и показана в масштабе: один знак — квадрат overviewScale×overviewScale клеток. Точные клетки любого участка отдаёт agent_board." : ""),
     state: {
       yourMark: "ваша буква на карте",
@@ -31,7 +35,8 @@ export function jinchiGuide(rules: JinchiRules): PlayerGuide {
       canRotate: "можно ли повернуть фигуру",
       players: "по местам: cells — клетки сейчас, points — очки, если они отличаются от cells: клетки, баланс спецклеток и флаги, flags — захваченные флаги, rerolls — запасные броски, noRotationNext — следующий свой ход без поворота, out — выбыл",
       freeCells: "сколько клеток ещё никому не принадлежит",
-      objects: "флаги и спецклетки, которые ещё можно взять: kind, x, y, value",
+      objects: "флаги и спецклетки, которые ещё можно взять, ближайшие к вам: kind, x, y, value",
+      moreObjects: "сколько ещё таких объектов дальше; они отмечены на карте",
       events: "что случилось с вашего прошлого хода, по порядку",
       overviewScale: "масштаб карты board",
     },
@@ -80,7 +85,8 @@ function symbols(view: JinchiView): (x: number, y: number) => string {
   for (const cell of view.flags) objects.set(cell.y * view.width + cell.x, FLAG);
   return (x, y) => {
     const index = y * view.width + x, owner = view.cells[index]!;
-    return owner >= 0 ? seatMark(owner) : owner === WALL ? "#" : objects.get(index) ?? ".";
+    const safe = view.rules.capture.opponents === "except-starts" && view.bases[index]! >= 0;
+    return owner >= 0 ? safe ? seatMark(owner).toLowerCase() : seatMark(owner) : owner === WALL ? "#" : objects.get(index) ?? ".";
   };
 }
 
@@ -103,11 +109,21 @@ export function jinchiBoard(view: JinchiView, x: number, y: number): string {
   return `Участок: x от ${left} до ${left + width - 1}, y от ${top} до ${top + height - 1}. Номера на осях — от угла участка.\n${textBoard(width, height, (dx, dy) => at(left + dx, top + dy))}`;
 }
 
+function nearObjects(view: JinchiView, seat: number) {
+  const all = [...view.flags.map(({ x, y }) => ({ kind: "flag", x, y })), ...view.effects.map(({ kind, x, y, value }) => ({ kind, x, y, ...(value === undefined ? {} : { value }) }))];
+  if (all.length <= OBJECT_LIMIT) return { objects: all };
+  let left = view.width, right = 0, top = view.height, bottom = 0;
+  view.cells.forEach((owner, i) => { if (owner !== seat) return; const x = i % view.width, y = Math.floor(i / view.width);
+    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); });
+  const distance = ({ x, y }: { x: number; y: number }) => Math.max(left - x, x - right, 0) + Math.max(top - y, y - bottom, 0);
+  return { objects: all.sort((a, b) => distance(a) - distance(b)).slice(0, OBJECT_LIMIT), moreObjects: all.length - OBJECT_LIMIT };
+}
+
 const RECENT_EVENTS = 24;
 export function jinchiState(view: JinchiView, seat: number): PlayerState {
   const own = view.events.findLastIndex((event) => event.seat === seat && (event.type === "place" || event.type === "skip"));
   const recent = view.events.slice(Math.max(0, own)).filter((event) => event.type !== "roll" || event === view.events.at(-1));
-  const scale = view.width * view.height > FULL_BOARD_CELLS ? Math.ceil(Math.max(view.width, view.height) / OVERVIEW_SIDE) : 1;
+  const scale = view.width * view.height > FULL_BOARD_CELLS ? Math.ceil(Math.sqrt(view.width * view.height / OVERVIEW_CELLS)) : 1;
   const locked = (player: number) => view.rotationLocked[player] ?? false;
   return {
     board: scale === 1 ? textBoard(view.width, view.height, symbols(view)) : overview(view, scale),
@@ -118,7 +134,7 @@ export function jinchiState(view: JinchiView, seat: number): PlayerState {
       players: view.scores.map((cells, player) => told({ seat: player, mark: seatMark(player), cells, points: view.points[player] !== cells ? view.points[player] : null,
         flags: view.flagCounts[player] || null, rerolls: view.rerollCharges[player] || null, noRotationNext: locked(player) || null, out: view.eliminated[player] || null })),
       freeCells: view.area - view.scores.reduce((sum, cells) => sum + cells, 0),
-      objects: [...view.flags.map(({ x, y }) => ({ kind: "flag", x, y })), ...view.effects.map(({ kind, x, y, value }) => told({ kind, x, y, value }))],
+      ...nearObjects(view, seat),
       events: recent.slice(-RECENT_EVENTS).map((event) => `${seatMark(event.seat)}: ${event.text}${event.x === undefined ? "" : ` в x ${event.x}, y ${event.y}`}`),
       overviewScale: scale > 1 ? scale : null,
     }),
@@ -175,6 +191,6 @@ export function jinchiOutcome(view: JinchiView, seat: number, move: PlayerAction
     ...(view.flags.length ? { flags } : {}),
     ...(view.effects.length ? { effects: known.map((cell) => value(cell) ? `${value(cell) > 0 ? "+" : "−"}${Math.abs(value(cell))}` : cell.kind === "reroll" ? "запасной бросок" : "скованность").join(", "),
       mystery: effects.length - known.length } : {}),
-    points: view.points[seat]! + placed + captured.length + effects.reduce((sum, cell) => sum + value(cell), 0) + (view.rules.flags.mode === "bonus" ? flags * view.rules.flags.value : 0),
+    points: view.points[seat]! + placed + captured.length + effects.reduce((sum, cell) => sum + value(cell), 0) + (view.rules.flags?.mode === "bonus" ? flags * view.rules.flags.value : 0),
   };
 }

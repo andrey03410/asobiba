@@ -178,7 +178,9 @@ describe("seat-only MCP", () => {
     expect(blocks[at]![1]!.split("\n")).toHaveLength(14);
     const { cursor, moves } = events[at].event;
     expect(moves).toMatchObject({ total: 144, page: 0, pages: 3 });
-    expect((await call(client, "agent_wait", { ...seat, timeoutMs: 0 })).brief).toBeUndefined();
+    // A lost first answer or a new chat on the same seat starts from zero and gets the rules again.
+    expect((await call(client, "agent_wait", { ...seat, timeoutMs: 0 })).brief.actions).toBeTruthy();
+    await expect(call(client, "agent_moves", { ...seat, action: { type: "drop", col: 0 } })).rejects.toThrow(/Доступны: place/);
     const second = await call(client, "agent_moves", { ...seat, page: 1 });
     expect(second).toMatchObject({ cursor, moves: { page: 1 } });
     const own = { type: "place", row: 5, col: 5 };
