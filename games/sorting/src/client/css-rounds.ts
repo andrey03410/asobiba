@@ -271,8 +271,8 @@ export const ROUNDS_CSS = `
 .k-built thead .k-chip{min-height:40px;max-width:100%}
 .k-built tbody tr{animation:srt-in .4s ease-out calc(var(--i)*.12s + .1s) both}
 .k-built :is(tbody th,td){background:var(--panel);padding:5px 14px;text-align:left;vertical-align:middle;font-weight:700}
-.k-built tbody th{border-left:8px solid var(--tone);color:var(--tone);font-size:var(--fit);white-space:nowrap}
-.k-built .srt-cat{display:flex;flex-direction:row;align-items:center;gap:12px;font-size:inherit}
+.k-built tbody th{border-left:8px solid var(--tone);color:var(--tone);font-size:var(--fit);line-height:1.1}
+.k-built .srt-cat{display:flex;flex-direction:row;align-items:center;gap:12px;font-size:inherit;overflow-wrap:normal}.k-built .srt-cat .srt-icon{flex:none}
 .k-pair{display:flex;align-items:center;gap:14px;min-width:0}.k-pair>span{min-width:0;font-size:19px;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .srt .k-built .srt-thumb{width:62px;height:84px}
 .k-built .is-rest :is(th,td){opacity:.72}.srt .k-built .is-rest .srt-thumb{width:36px;height:48px}.k-built .is-rest .k-pair>span{font-size:16px;-webkit-line-clamp:2}

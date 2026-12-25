@@ -62,7 +62,7 @@ export function summarizeSortingConfig({ rules: r, visual }: ConfigDocument<Sort
       ...r.blocks.map((b) => ({ id: `block-${b.id}`, title: b.title, items: [
         blockRule(b),
         `${{ characters: "На карточках персонажи", posters: "На карточках постеры", mixed: "На карточках персонажи и постеры" }[b.contents]}. ${plural(b.rounds, "раунд", "раунда", "раундов")}, карточек в раунде ${cardsOf(b)}, в пуле ${b.poolSize}. Состав и вопросы — сюрприз.`,
-        ...(b.mode === "sort" && b.reveal === "category" ? ["Раскрытие по категориям: что туда поставил каждый. Каждая категория на одну карточку должна быть заполнена. Потом — кто что собрал."] : []),
+        ...(b.mode === "sort" && b.reveal === "category" ? ["Раскрытие по категориям: что туда поставил каждый. Каждая категория на одну карточку должна быть заполнена. Потом — общая таблица."] : []),
         ...(b.mode === "sort" && b.ordered ? ["В финале — общий тир-лист."] : [])] })),
       { id: "tempo", title: "Темп", items: [r.choiceSeconds ? `На выбор ${r.choiceSeconds} с.` : "Ждём всех, кто на связи.",
         "Раунды листает хозяин лобби. Он же может вернуть, пропустить или переиграть раунд.", `Облик: ${LOOK_TITLES[visual.look]}.`] },

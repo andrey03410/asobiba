@@ -34,7 +34,7 @@ export function ResultTable({ block, items, table, names, look, assetUrl }: Comm
 
 /** By category: a column is what one player has put together, a row is one category. */
 export function BuildTable({ block, items, table, names, look, assetUrl }: Common & { block: Extract<PublicBlock, { mode: "sort" }>; items: PublicItem[]; table: Choice[] }) {
-  const longest = block.categories.map((c) => c.label).reduce((a, b) => b.length > a.length ? b : a);
+  const longest = block.categories.flatMap((c) => c.label.split(/\s+/)).reduce((a, b) => b.length > a.length ? b : a);
   const inside = (choice: Choice, category: string) => choice.mode === "sort" ? items.filter((i) => choice.placement[i.id] === category) : [];
   return <table className={`k-built${names.length > 5 ? " is-crowd" : names.length > 3 ? " is-many" : ""}`} style={{ "--fit": `${Math.min(28, fitSize(longest, 142, look))}px`, "--fit-phone": `${Math.min(13, fitSize(longest, 66, look))}px` } as CSSProperties}>
     <thead><tr><th aria-label="Категория" />{names.map((_, s) => <th key={s} scope="col"><Chip seat={s} names={names} look={look} /></th>)}</tr></thead>

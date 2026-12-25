@@ -8,7 +8,7 @@ import { SORTING_CSS } from "./css";
 import { backCommand, hostActions, nextRound } from "./host";
 import { categoryVerdict, chipGrid, laneBoxes, verdict } from "./layout";
 import { ICON, LOOK } from "./looks";
-import { needsFrame } from "./parts";
+import { buildTitle, needsFrame } from "./parts";
 
 type Doc = ConfigDocument<SortingRules>;
 const doc = (id = "kiss-marry-kill") => presetDocument(sorting, sorting.presets.find((p) => p.id === id)!) as Doc;
@@ -129,6 +129,11 @@ describe("boards", () => {
       if (phones) match.dispatchControl("host", { type: "next", step: viewOf(match).step }, 1 + COUNTDOWN_MS + NEXT_GUARD_MS); else match.advance(100_000);
       if (viewOf(match).phase === "review") { expect(show()).toContain("k-built"); expect(show()).toContain("is-rest"); }
     }
+  });
+  it("names the common table after what lies on it", () => {
+    const people = doc(), b = people.rules.blocks[0] as Extract<Block, { mode: "sort" }>; b.reveal = "category";
+    expect(render(people, { match: sortingClient.previewMatch(people, "end", 3), staticRender: true })).toContain("Кто кого куда");
+    const [who] = demoCharacters(1), [what] = demoPosters(); expect([[who!], [what!], [who!, what!]].map(buildTitle)).toEqual(["Кто кого куда", "Кто что собрал", "Кто что куда"]);
   });
   it("opens the reveal on phones only without a shared screen, and gives the host the wheel there", () => {
     const config = doc("best-of-six"), match = open(config, false); [0, 1, 2].forEach((s) => choose(match, s)); match.advance(1 + COUNTDOWN_MS);
