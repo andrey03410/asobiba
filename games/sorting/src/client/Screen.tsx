@@ -82,7 +82,7 @@ export function Screen(props: BoardProps) {
   // Controls keep a readable size in a small window; there the menu covers the picture instead of moving it.
   const unit = Math.max(scale, .8), narrow = scale < .55;
   return <Root ref={root} look={visual.look} label="Общий экран игры" className={["srt-screen", menu ? "has-menu" : "", awake ? "is-awake" : "", paused ? "is-paused" : "", narrow ? "is-narrow" : "", fullscreen?.active ? "is-full" : "", config && view.items.some((i) => i.kind === "poster") ? "has-posters" : ""].filter(Boolean).join(" ")}>
-    <Backdrop look={visual.look} visual={visual} burst={view.phase === "reveal" || view.phase === "countdown"} assetUrl={assetUrl} />
+    <Backdrop look={visual.look} background={visual.background?.asset} burst={view.phase === "reveal" || view.phase === "countdown"} assetUrl={assetUrl} />
     <div className="srt-fit"><div className="srt-canvas" style={{ width: 1280, height: 720, transform: `translate(-50%, -50%) scale(${scale})` }}>
       <div className={`srt-tv srt-phase-${view.phase}${reduced ? " is-still" : ""}`} key={choosing ? `${view.startedAt}:${view.round}:choose` : stampOf(view)}>
         <header className="srt-head"><h1 style={{ fontSize: headline(title!, visual.look, legend ? 560 : right ? 760 : 1100) }}>{title}</h1>{legend && <ul className="srt-legend">{categories.map((c) => <li key={c.id} style={toneOf(look, c)}><CategoryIcon category={c} size={20} assetUrl={assetUrl} />{c.label}</li>)}</ul>}

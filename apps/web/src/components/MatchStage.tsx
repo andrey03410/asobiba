@@ -105,9 +105,10 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
   const fullscreen = useFullscreen(rootRef);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [informationOpen, setInformationOpen] = useState(false);
-  const boardHud = client.stageHud === 'board';
-  const ownHud = client.stageHud === "own";
-  const boardResult = client.stageResult === "board";
+  const stageHud = typeof client.stageHud === "function" ? client.stageHud(config, controlRole) : client.stageHud;
+  const boardHud = stageHud === "board";
+  const ownHud = stageHud === "own";
+  const boardResult = (typeof client.stageResult === "function" ? client.stageResult(config, controlRole) : client.stageResult) === "board";
   const [resultHidden, setResultHidden] = useState(false);
   // While the board holds (a wheel still spinning), the HUD shows the match as it
   // was before the update that started the animation. The board reports the hold
@@ -135,6 +136,14 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
     : undefined;
   const gameClockOffset = clockOffset - (match.clockShiftMs ?? 0);
   const pauseTitleRef = useRef<HTMLHeadingElement>(null);
+  // The host chose how to go on without the AI. The match resumes once the server lets it.
+  const lostPresenter = match.pause?.reason === "presenter-disconnected";
+  const [goingOn, setGoingOn] = useState<"wait" | "algorithm" | null>(null);
+  useEffect(() => { if (!lostPresenter) setGoingOn(null); }, [lostPresenter]);
+  useEffect(() => {
+    if (lostPresenter && goingOn && !needsPresenter && !busy) onPauseChange?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lostPresenter, goingOn, needsPresenter, busy]);
 
   useEffect(() => {
     const { overflow } = document.body.style;
@@ -191,6 +200,14 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
     togglePause: onPauseChange && canPause ? () => onPauseChange(!paused) : undefined,
     playAgain: match.phase === "finished" ? onPlayAgain : undefined,
     busy,
+    ...(lobby.agent?.role === "presenter" || lostPresenter ? { presenter: {
+      online: !needsPresenter,
+      ...(lostPresenter && onAgentAction && onPauseChange ? {
+        waiting: goingOn === "wait",
+        wait: () => setGoingOn("wait"),
+        ...(lobby.agent?.canUseAlgorithm ? { algorithm: () => { setGoingOn("algorithm"); onAgentAction({ action: "algorithm" }); } } : {}),
+      } : {}),
+    } } : {}),
   } : undefined;
   const resultSummary = result ? client.resultSummary?.(match, config) : undefined;
 
@@ -247,7 +264,7 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
           )}
         </div>
       </header>}
-      <AgentParticipation lobby={lobby} compact />
+      {!(ownHud && lobby.agent?.role === "presenter") && <AgentParticipation lobby={lobby} compact />}
 
       <main className="stage-body">
         <ErrorBoundary resetKey={match}>

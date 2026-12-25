@@ -110,3 +110,10 @@ Cookies peers для возобновления лежат только в иг�
 ## Медиа для ИИ-игрока
 
 Сервер возвращает кадр или короткий фрагмент, видимый месту. При первом `npm run dev:server` собирается композиция в `apps/server/dist/player-scene`. Принудительная сборка композиции — `node scripts/build-player-scene.mjs`. В production её создаёт обычный `npm run build`, образ содержит Chromium и ffmpeg. Для локального запуска можно задать `REMOTION_BROWSER_EXECUTABLE` и `ASOBIBA_FFMPEG`. На macOS по умолчанию используется установленный Google Chrome. В разработке сервер сначала ищет ffmpeg в соседнем checkout Douga, затем в PATH.
+
+## Живая проверка вечера Quizor
+
+`node scripts/verify-quizor-tv.mjs` против запущенного dev и `seed-verify`: агент готовит вечер по MCP с картинками и звуком,
+verify-a — телевизор, три игрока и ИИ-ведущий проходят все виды полей, правки хозяина, потерю ИИ и экрана, около 20 секунд.
+`--browser [--look manga | --preset facts-evening] [--no-ai] [--host-plays] [--slow 1500]` открывает лобби для браузера:
+verify-a листает, verify-b отвечает с телефона, остальные играют сами. Строки `detach` и `attach` в stdin отключают и возвращают ИИ.

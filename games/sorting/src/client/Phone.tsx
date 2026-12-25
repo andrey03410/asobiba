@@ -55,7 +55,7 @@ export function Phone(props: BoardProps) {
   else body = <>{head(reviewTitle(view))}<div className="k-scroll" ref={scroll}>{view.table && <PhoneReview {...round} seat={seat ?? 0} />}</div>{next}</>;
 
   return <Root look={visual.look} label="Ваш выбор" className={["srt-phone", sheet ? "has-sheet" : "", paused ? "is-paused" : "", fullscreen?.active ? "is-full" : "", view.items.some((i) => i.kind === "poster") ? "has-posters" : "", stageMenu ? "has-icons" : ""].filter(Boolean).join(" ")}>
-    <Backdrop look={visual.look} visual={visual} assetUrl={assetUrl} />
+    <Backdrop look={visual.look} background={visual.background?.asset} assetUrl={assetUrl} />
     <div className={`srt-hand srt-phase-${view.phase} srt-mode-${block.mode}`} key={view.phase === "choose" ? `${view.startedAt}:${view.round}` : stampOf(view)}>{body}</div>
     {paused && <p className="k-paused" role="status">Пауза</p>}
     <UndoToast view={view} host={host} now={now} phone />

@@ -1,0 +1,17 @@
+{
+  "name": "@asobiba/looks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Five finished looks for a shared screen and phones: palettes, scenery, host menu and match clock.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client/index.ts"
+  },
+  "dependencies": {
+    "@asobiba/sdk": "*"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  }
+}

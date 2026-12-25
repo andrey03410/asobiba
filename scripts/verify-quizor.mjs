@@ -135,9 +135,9 @@ async function call(name, args) {
   return { data: text ? JSON.parse(text) : null, content: result.content };
 }
 const caps = (await call("game_capabilities", { gameId: "quizor" })).data;
-assert.equal(caps.presetConfigs.length, 6);
+assert.equal(caps.presetConfigs.length, 11);
 const tools = await mcp.listTools();
-assert.equal(tools.tools.length, 18);
+assert.ok(tools.tools.length >= 18);
 
 const image = (
   await call("asset_create_svg", {

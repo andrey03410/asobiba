@@ -66,6 +66,8 @@ const settingsShape = {
   strictness: z.enum(["literal", "exact", "strict", "normal", "soft"]),
   text: z.strictObject({ wordOrder: z.boolean(), numbers: z.boolean() }),
   value: z.number().min(0).max(1e9),
+  /** Points taken for a wrong answer. null: nothing, on the buzzer the price of the question. */
+  penalty: z.number().min(0).max(1e9).nullable(),
   grades: z.array(gradeSchema).min(1).max(30),
   timers: z.strictObject(timerShape),
   bonuses: z.strictObject(bonusesShape),
@@ -79,7 +81,8 @@ const settingsShape = {
   autoSubmit: z.boolean(),
   reveal: z.enum(["question", "round", "never"]),
   showAnswers: z.boolean(),
-  advance: z.enum(["auto", "presenter"]),
+  /** host: a reveal waits for the button on the shared screen. The default of a quiz with a look. */
+  advance: z.enum(["auto", "presenter", "host"]),
   interception: z.boolean(),
   interceptionMode: z.enum(["buzz", "secret"]),
   attempts: z.int().min(1).max(100),
@@ -114,6 +117,7 @@ export const DEFAULT_SETTINGS: Settings = settingsSchema.parse({
   strictness: "normal",
   text: { wordOrder: true, numbers: false },
   value: 100,
+  penalty: null,
   grades: GRADES,
   timers: {
     answerSeconds: 0,

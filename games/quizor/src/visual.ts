@@ -1,5 +1,6 @@
+import { LOOK_IDS } from "@asobiba/looks";
 import { z } from "zod";
-import { assetRef, type ConfigIssue } from "@asobiba/sdk";
+import { assetRef } from "@asobiba/sdk";
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const THEMES = [
   {
@@ -25,6 +26,8 @@ export const THEMES = [
 ];
 export const visualSchema = z
   .strictObject({
+    /** A finished composition for a shared screen and phones (task 20). Without it: the classic board. */
+    look: z.enum(LOOK_IDS).optional().meta({ description: "Облик целиком: общий экран на телевизоре, телефоны, шрифты, фон. Хозяин лобби становится экраном. theme и palette тогда не нужны" }),
     theme: z.enum(["midnight", "paper", "neon", "party"]).default("midnight"),
     palette: z
       .strictObject({
@@ -120,10 +123,14 @@ export function resolveVisual(input: QuizorVisual) {
     backgroundAsset: visual.background?.asset,
   };
 }
-export function checkVisual(_visual: QuizorVisual): ConfigIssue[] {
-  return [];
-}
 export const VISUAL_CATALOG = {
+  looks: {
+    holo: "Голограмма: ночной пульт, голубое свечение, вопрос сверху, медиа справа",
+    manga: "Манга: чёрно-белый разворот с красным акцентом, вопрос в облачке",
+    sakura: "Сакура: светлая, спокойная, всё по одной оси, лепестки",
+    arcade: "Аркада: пиксельный уровень, вопрос в окне диалога внизу",
+    matsuri: "Мацури: праздничная ночь, фонари, вопрос на красном полотнище",
+  },
   themes: Object.fromEntries(THEMES.map((t) => [t.id, t.description])),
   effects: {
     blur: "Проявление из размытия",

@@ -1,12 +1,12 @@
+import { LOOK_IDS, TONES, type LookId, type Tone } from "@asobiba/looks";
 import { assetRef, type ConfigIssue } from "@asobiba/sdk";
 import { z } from "zod";
 
+export { LOOK_IDS as LOOKS, TONES, type LookId, type Tone } from "@asobiba/looks";
+
 const id = z.string().trim().min(1).max(60).regex(/^[a-zA-Z0-9_-]+$/, { error: "Латинские буквы, цифры, _ и -" });
 
-/** Meaning of a category. The look picks the exact colour, so colours never clash. */
-export const TONES = ["love", "gold", "danger", "fire", "fresh", "calm", "sky", "magic", "neutral", "dark"] as const;
 export const ICONS = ["heart", "ring", "blade", "star", "crown", "bolt", "flame", "leaf", "up", "down", "question", "moon", "shield", "flag", "home", "dot"] as const;
-export type Tone = (typeof TONES)[number];
 export type IconId = (typeof ICONS)[number];
 
 export const DEMO_PORTRAITS = [
@@ -159,11 +159,9 @@ export const rulesSchema = z.strictObject({
 });
 export type SortingRules = z.output<typeof rulesSchema>;
 
-export const LOOKS = ["holo", "manga", "sakura", "arcade", "matsuri"] as const;
 export const LOOK_TITLES = { holo: "Голограмма", manga: "Манга", sakura: "Сакура", arcade: "Аркада", matsuri: "Мацури" } as const;
-export type LookId = (typeof LOOKS)[number];
 export const visualSchema = z.strictObject({
-  look: z.enum(LOOKS).default("holo").meta({ description: "Облик целиком: палитра, шрифты, фон, карточки, движение, телефон" }),
+  look: z.enum(LOOK_IDS).default("holo").meta({ description: "Облик целиком: палитра, шрифты, фон, карточки, движение, телефон" }),
   sound: z.boolean().default(true).meta({ description: "Короткие сигналы раскрытия на экране. Зритель может выключить их кнопкой" }),
   background: z.strictObject({ asset: assetRef() }).optional().meta({ description: "Необязательный фон под затемнением. Виден всем до начала игры" }),
 }).prefault({});

@@ -45,7 +45,7 @@ describe("game and match information", () => {
     const caps = sdk.describeGame(game);
     expect(caps.info).toMatchObject({ goal: expect.any(String), turn: expect.any(String), example: expect.any(String) });
     expect(caps.tuning.length).toBeGreaterThanOrEqual(5);
-    expect(caps.tuning.length).toBeLessThanOrEqual(7);
+    expect(caps.tuning.length).toBeLessThanOrEqual(8);
     for (const direction of caps.tuning) {
       expect(direction.paths.length).toBeGreaterThan(0);
       expect(direction.options.length).toBeGreaterThan(0);

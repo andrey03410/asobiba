@@ -5,7 +5,7 @@ games_list → game_capabilities(gameId): info, tuning с последствия
 Незнакомую игру объясни без JSON. Идеи не создают лобби. На «что ещё?» предложи варианты из tuning. Сохраняй согласованные параметры.
 
 Пресет → правки → config_validate → config_simulate → config_preview → lobby_create(configId или config) по просьбе человека.
-Роли смотри в ai. В Quizor включи presenter и проверку ведущим. Поручили роль → передай agent, дай ссылку промежуточным сообщением, затем agent_attach и цикл agent_wait → agent_act по событиям до конца партии. Ключ и закрытый конфиг не публикуй.
+Роли смотри в ai. Quizor на ТВ: visual.look, presenter, judge:"assisted". Поручили роль → передай agent, дай ссылку промежуточным сообщением, затем agent_attach и цикл agent_wait → agent_act по событиям до конца партии. Ключ и закрытый конфиг не публикуй.
 config_save по просьбе сохраняет исходник, включая черновики. name — имя записи. lobbyId+name копируют своё лобби. Ремонт: config_get с revealSecrets:true → исправь по issues → config_validate → config_save с configId. secretsHidden отмечает сводку.
 config_validate: исправь ошибки по path/hint, объясни предупреждения, покажи summary. info:{title?,text?} — вступление автора до 80/2000 символов.
 config_simulate: stuck/never-ends — ошибки, always-draw/first-seat-dominates — сигнал баланса. В Ёмифуде проверяй выполнимость и сохраняй честные оценки. budget-exceeded/partial — проверка неполна.

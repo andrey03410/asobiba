@@ -30,6 +30,15 @@ keepThemes,banOrder score/turn/secret,wins,bonus,directWinner,minimumWager.
 Бонусы: bonuses speed none/linear/rank, speedFraction,rankPoints,streakEvery,streakMultiplier,streakBonus,uniqueBonus.
 Таймеры timers answerSeconds (0 без лимита),buzzSeconds,roundSeconds,selectionSeconds,wagerSeconds,revealSeconds.
 Пауза доверенным control замораживает всё; после resume отсчёт 3 секунды. Апелляции без ведущего до итогов.
+Общий экран: visual.look holo|manga|sakura|arcade|matsuri. Хозяин лобби становится телевизором, игроки отвечают с телефонов.
+С look вопрос виден сразу вместе с медиа, раскрытие и заставки раундов ждут «Дальше» на экране (advance:"auto" вернёт таймер),
+answerSeconds:0 играет без времени. Медиа идёт с телевизора: картинки blocks (до четырёх вместе), audio, video; текстовый блок станет подзаголовком.
+question.answer — ответ для раскрытия словами, reveal — картинка, видео или пояснение к нему. penalty — штраф за ошибку
+(по умолчанию 0, на кнопке цена вопроса). Порядок и пары перемешивает shuffleOptions:"shared", иначе они идут как в конфиге.
+В look нет табло, финалов, особых вопросов, oral, vote, best, self и pacing:"self".
+ИИ-ведущий: rules.presenter optional|required, defaults.judge:"assisted" и роль presenter у лобби. Точные совпадения, выбор, порядок,
+пары и числа считает алгоритм; остальные тексты приходят ведущему одним заданием, он отвечает verdict: оценка и причина на каждый ответ, реплика по желанию.
+Строгость и тон пишите в поручении роли, а не в вопросах. Хозяин с экрана меняет оценку любого прошлого вопроса, счёт, пропускает вопрос и ставит паузу.
 До 500 вопросов и 2 МиБ JSON; медиа из своего пула до 1 ГиБ на квиз. Будущие вопросы и критерии скрыты.
 Сначала config_validate, config_resolve, config_probe на верных/неверных/пограничных примерах,
 config_preview для вопроса/табло/заставки и config_simulate. Агент не играет за людей.

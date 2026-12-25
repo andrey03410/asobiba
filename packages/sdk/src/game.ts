@@ -179,8 +179,9 @@ export interface GameDefinition<R = unknown, V = unknown, S = unknown, A = unkno
    * The game is made for one screen for everybody: a new lobby keeps its host outside the
    * seats. The match learns about that screen through the system control
    * `{type:"screen", shared, online}`: at the start and when the host's connection changes.
+   * A function decides by the document: only some configs of the game may use one screen.
    */
-  sharedScreen?: boolean;
+  sharedScreen?: boolean | ((config: ConfigDocument<R, V>) => boolean);
 
   setup(ctx: SetupContext<R>): S;
   /** Initialize a new series round with any game-specific continuity. */
@@ -265,3 +266,7 @@ export type AnyGame = GameDefinition<any, any, any, any, any>;
 export function defineGame<R, V, S, A, PV>(game: GameDefinition<R, V, S, A, PV>): GameDefinition<R, V, S, A, PV> {
   return game;
 }
+
+/** Whether this document is played on one screen for everybody. */
+export const usesSharedScreen = (game: Pick<AnyGame, "sharedScreen">, config: ConfigDocument): boolean =>
+  typeof game.sharedScreen === "function" ? game.sharedScreen(config) : Boolean(game.sharedScreen);

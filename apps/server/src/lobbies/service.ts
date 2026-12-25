@@ -3,7 +3,7 @@ import { grantForUser } from "../kaname";
 import { AI_PLAYER_LIMIT, playerPolicy } from "../policy";
 import { PLAYER_TOKEN_PREFIX } from "../auth/service";
 import type { BotOptions, BotDifficulty, ConfigDto, CreateLobbyRequest, LobbyAgentAssignment, LobbyAgentCommand, LobbyDto, LobbyInvitationDto, LobbyStatus, LobbySummaryDto, ServerMessage, UserDto } from "@asobiba/api";
-import { collectAssetRefs, describeConfig, movePage, type ConfigDocument, type VideoDirective, type DispatchResult, type GameCatalog, Match, type MatchLogEntry, type MatchRecord } from "@asobiba/sdk";
+import { collectAssetRefs, describeConfig, movePage, type ConfigDocument, type VideoDirective, type DispatchResult, type GameCatalog, Match, type MatchLogEntry, type MatchRecord, usesSharedScreen } from "@asobiba/sdk";
 import { quizorCanUseAgentPresenter, quizorCanUseAlgorithm, type QuizorRules } from "@asobiba/game-quizor";
 import { isDeepStrictEqual } from "node:util";
 import { Prisma } from "../generated/prisma/client";
@@ -362,7 +362,7 @@ export class LobbyService {
     const config = await this.deps.configs.requireValid(user.id, source);
     const { game, max } = this.seatsOf(config);
     // The host of a shared-screen game shows it to everybody and takes no seat.
-    const hostRole = req.hostRole ?? (game.sharedScreen ? "spectator" : "player");
+    const hostRole = req.hostRole ?? (usesSharedScreen(game, config) ? "spectator" : "player");
     if (req.agent) this.requireAgentRole(config, req.agent);
     const name = (req.name ?? "").trim().slice(0, 60) || config.title;
     const id = newId("lob", 10);
@@ -815,7 +815,8 @@ export class LobbyService {
       }
       const latest = room.agent.latest;
       if (latest?.cursor !== cursor || !latest.task) throw conflict("stale_agent_event", "Событие изменилось. Запросите текущее состояние");
-      if (!latest.task.actions.some((option) => isDeepStrictEqual(option, action))) throw forbidden("Действие недоступно ведущему на этом этапе");
+      const { actions, forms } = latest.task, type = (action as { type?: unknown } | null)?.type;
+      if (!actions.some((option) => isDeepStrictEqual(option, action)) && !forms?.some((form) => form.type === type)) throw forbidden("Действие недоступно ведущему на этом этапе");
       const result = room.match.dispatchControl("presenter", action, at);
       if (!result.ok) throw conflict(result.error.code, result.error.message);
       room.agent.renew(at);
@@ -1069,7 +1070,7 @@ export class LobbyService {
       const result = match.dispatchControl("system", { type: "presenter-presence", online: true, requireAssignment: true }, now);
       if (!result.ok) throw conflict(result.error.code, result.error.message);
     }
-    const screenOnline = game.sharedScreen ? this.isConnected(room, row.hostId) : null;
+    const screenOnline = usesSharedScreen(game, config) ? this.isConnected(room, row.hostId) : null;
     if (screenOnline !== null && match.currentPhase === "playing") {
       const result = match.dispatchControl("system", { type: "screen", shared: !seatUsers.includes(row.hostId), online: screenOnline }, now);
       if (!result.ok) throw conflict(result.error.code, result.error.message);
@@ -1195,7 +1196,7 @@ export class LobbyService {
       changed ||= result.ok;
     }
     room.presenterOnline = presenterOnline;
-    if (match.game.sharedScreen && room.screenOnline !== online.has(room.hostId)) {
+    if (usesSharedScreen(match.game, match.config) && room.screenOnline !== online.has(room.hostId)) {
       const result = match.dispatchControl("system", { type: "screen", shared: !room.seatUsers.includes(room.hostId), online: online.has(room.hostId) }, this.deps.now());
       changed ||= result.ok;
       room.screenOnline = online.has(room.hostId);

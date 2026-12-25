@@ -1,4 +1,4 @@
-import type { BoardProps, SeatIconProps } from "@asobiba/sdk";
+import type { BoardProps, ConfigDocument, SeatIconProps } from "@asobiba/sdk";
 import {
   useEffect,
   useRef,
@@ -11,12 +11,16 @@ import type { ChoiceHit } from "@asobiba/video";
 import { loadSlice, VideoStage } from "@asobiba/video/client";
 import type { QuizorView } from "../game";
 import { blockDuration } from "../rules";
-import { resolveVisual } from "../visual";
+import { resolveVisual, type QuizorVisual } from "../visual";
 import { AnswerForm, initialAnswers, type FormAnswers } from "./AnswerForm";
 import { Blocks } from "./Blocks";
 import { ScoreStrip, SEAT_COLORS } from "./ScoreStrip";
 import { StaticBoard } from "./StaticBoard";
 import { Preloader } from "./Preloader";
+import { seatColor } from "./tv/palette";
+import { Phone } from "./tv/phone";
+import { Screen } from "./tv/screen";
+import { StaticLook } from "./tv/static";
 
 const phaseLabel: Record<string, string> = {
   intro: "Новый раунд",
@@ -494,7 +498,15 @@ function AppealPanel({
   );
 }
 
+/** The five looks draw the whole stage. A human presenter keeps the classic desk with all of its commands. */
+export const hasLook = (config: ConfigDocument, role?: "host" | "presenter") =>
+  (config.visual as { look?: unknown } | undefined)?.look !== undefined && role !== "presenter";
 export function QuizorBoard(props: BoardProps) {
+  if (!hasLook(props.config, props.controlRole)) return <ClassicBoard {...props} />;
+  if (props.staticRender) return <StaticLook {...props} />;
+  return props.seat === null ? <Screen {...props} /> : <Phone {...props} />;
+}
+function ClassicBoard(props: BoardProps) {
   const {
     match,
     config,
@@ -1184,7 +1196,8 @@ export function QuizorBoard(props: BoardProps) {
   );
 }
 
-export function QuizorSeatIcon({ seat, size = 28 }: SeatIconProps) {
+export function QuizorSeatIcon({ config, seat, size = 28 }: SeatIconProps) {
+  const { look } = config.visual as QuizorVisual;
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden="true">
       <rect
@@ -1193,7 +1206,7 @@ export function QuizorSeatIcon({ seat, size = 28 }: SeatIconProps) {
         width="28"
         height="28"
         rx="10"
-        fill={SEAT_COLORS[seat % SEAT_COLORS.length]}
+        fill={look ? seatColor(look, seat) : SEAT_COLORS[seat % SEAT_COLORS.length]}
       />
       <path
         d="M10 10h12v10H10zM18 19l6 6"
