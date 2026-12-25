@@ -290,6 +290,8 @@ export interface PublicAnswer {
   fields: FieldGrade[];
   /** Who decided, when it was not the algorithm alone. */
   by?: Judge;
+  /** What the score really moved by, when it stopped at zero. */
+  applied?: number;
   /** The price this seat played for, when it differs from the question's. */
   stakes?: Stakes;
   /** Shared screen: the answer in one line. */
@@ -667,6 +669,9 @@ const screenLeads = (s: QuizorState) => Boolean(s.screen?.shared && s.screen.onl
 /** The shared screen names one price of a mistake, so extra wrong options do not add a hidden one. An authored "fail" keeps its loss. */
 const mistake = (s: QuizorState, grade: { grade: string; points: number }) =>
   s.screen && grade.grade === "miss" && grade.points < 0 ? 0 : grade.points;
+/** What a wrong try takes at once. Silence behind the button is as free as anywhere on the shared screen. */
+const attemptCost = (s: QuizorState, cfg: Settings, grade: { grade: string; points: number }, value: number) =>
+  s.screen && grade.grade === "silence" ? 0 : mistake(s, grade) === 0 ? 0 - penaltyOf(cfg, value) : grade.points;
 /** On the shared screen the one who was first plays by their own clock, and the question's one waits for them and for the judge. */
 const holdsButton = (s: QuizorState) => s.screen !== null && s.answering !== null;
 function holdClock(s: QuizorState) {
@@ -1682,7 +1687,7 @@ function resumeJudgedBuzz(s: QuizorState): boolean {
   if (retry) {
     s.rejectedAttempts[seat] = structuredClone(sub);
     s.retryPenalty[seat] +=
-      mistake(s, sub.grade) === 0 ? 0 - penaltyOf(cfg, sub.value) : sub.grade.points;
+      attemptCost(s, cfg, sub.grade, sub.value);
     delete s.submissions[seat];
     delete s.drafts[seat];
   }
@@ -1906,7 +1911,7 @@ function canAnswer(s: QuizorState, seat: number): boolean {
   )
     return false;
   if (settings(s).mode === "buzz") return s.answering === seat;
-  return !s.submissions[seat] || settings(s).editable;
+  return !s.submissions[seat] || (settings(s).editable && !s.submissions[seat].final);
 }
 /** Without a clock the table must not wait for a buzz that will never come. */
 const givesUpBuzz = (s: QuizorState, seat: number) =>
@@ -2560,7 +2565,7 @@ function applyAction(
         if (s.attemptCounts[seat] < cfg.attempts) {
           s.rejectedAttempts[seat] = structuredClone(s.submissions[seat]);
           s.retryPenalty[seat] +=
-            mistake(s, grade) === 0 ? 0 - penaltyOf(cfg, s.submissions[seat].value) : grade.points;
+            attemptCost(s, cfg, grade, s.submissions[seat].value);
           delete s.submissions[seat];
           delete s.drafts[seat];
         }
@@ -2837,10 +2842,10 @@ function applyAction(
 }
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 /** Moves a score by the host's hand and remembers the way back. */
-function correct(s: QuizorState, seat: number, points: number, describe: (delta: number) => string, questionId: string | null = null, before: PublicAnswer | null = null): number {
+function correct(s: QuizorState, seat: number, points: number, text: string, questionId: string | null = null, before: PublicAnswer | null = null): number {
   const player = s.players[seat], from = player.score;
   player.score = floor(s, from + points);
-  const delta = player.score - from, text = describe(delta);
+  const delta = player.score - from;
   s.undo = { id: ++s.corrections, text, seat, delta, questionId, before };
   event(s, `Хозяин: ${text}`, seat);
   return delta;
@@ -2975,9 +2980,11 @@ function applyControl(
     if (decisionOf(answer) === action.grade) return s;
     const cfg = resolveQuestion(s.rules, action.questionId).settings;
     const next = hostGrade(cfg, answer.stakes ?? entry.stakes, action.grade), before = structuredClone(answer);
-    const points = answer.points + correct(s, action.seat, next.points - answer.points, (delta) => `${signed(answer.points + delta)} вместо ${signed(answer.points)}`, action.questionId, before);
+    // A score that stops at zero moves by less than the decision says: the difference is remembered, or repeated decisions would make points.
+    const was = answer.applied ?? answer.points, applied = was + correct(s, action.seat, next.points - was, `${signed(next.points)} вместо ${signed(answer.points)}`, action.questionId, before);
     count(s, before, -1);
-    Object.assign(answer, next, { points, by: "host", explanation: "Решение хозяина" });
+    delete answer.applied;
+    Object.assign(answer, next, { ...(applied !== next.points && { applied }), by: "host", explanation: "Решение хозяина" });
     count(s, answer, 1);
     return s;
   }
@@ -3070,7 +3077,7 @@ function applyControl(
   if (action.type === "adjust-score") {
     if (!s.players[action.seat]) return fail();
     if (ctx.role === "host") {
-      correct(s, action.seat, action.delta, (delta) => `${signed(delta)} к счёту`);
+      correct(s, action.seat, action.delta, `${signed(action.delta)} к счёту`);
       return s;
     }
     s.players[action.seat].score += action.delta;

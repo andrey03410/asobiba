@@ -39,7 +39,7 @@ export function hostGrade(settings: Settings, stakes: Stakes, grade: HostGrade):
 const blank = (value: AnswerValue | undefined) => value === undefined || value === null || (typeof value === "string" && !value.trim()) || (Array.isArray(value) && value.every((v) => !String(v).trim()));
 type Variant = { text: string; keywords: boolean; strictness?: Settings["strictness"]; grade: string };
 const sameText = (value: string, variants: Variant[], settings: Settings) =>
-  variants.some((v) => matchesText(value, { ...v, strictness: v.strictness === "literal" ? "literal" : "exact" }, settings).matches);
+  variants.some((v) => matchesText(value, { ...v, strictness: (v.strictness ?? settings.strictness) === "literal" ? "literal" : "exact" }, settings).matches);
 /** An exact right answer beats a wrong variant that only looks like it: «Синдзи» is not a typo in «Синдзо». */
 export function trustExact(question: ResolvedQuestion, answers: Record<string, AnswerValue>): ResolvedQuestion {
   return { ...question, fields: question.fields.map((f) => {

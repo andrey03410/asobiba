@@ -408,6 +408,29 @@ describe("Quizor on a shared screen: review findings", () => {
     expect(t.scores()).toEqual([100, 100]);
   });
 
+  it("keeps a decision about an old answer readable when the score is already at zero", () => {
+    const t = start(quiz([pick("q1"), pick("q2")], { penalty: 100, allowNegative: false }));
+    t.next(); t.answer(0, { a: "yes" }); t.answer(1, { a: "no" }); t.next(); t.answer(0, { a: "no" }); t.answer(1, { a: "no" });
+    expect(t.scores()).toEqual([0, 0]);
+    t.host({ type: "regrade", questionId: "q1", seat: 0, grade: "miss" });
+    expect(t.view().history[0]!.answers[0]).toMatchObject({ correct: false, points: -100 }); expect(t.view().undo!.text).toBe("−100 вместо +100");
+    t.host({ type: "regrade", questionId: "q1", seat: 0, grade: "correct" });
+    expect(t.scores()).toEqual([0, 0]); expect(t.view().history[0]!.answers[0]).toMatchObject({ correct: true, points: 100 });
+  });
+
+  it("takes nothing for silence behind the button, even with several tries", () => {
+    const t = start(buzz({ attempts: 2, penalty: 100, judge: "algorithm" }), { seats: 2 });
+    t.next(); press(t, 0); t.answer(0, { a: "  " });
+    if (t.view().phase !== "reveal") t.host({ type: "close", step: t.view().step });
+    expect(t.scores()).toEqual([0, 0]);
+  });
+
+  it("asks the AI about letters when the author is literal", () => {
+    const t = start(quiz([text("q1", "Земля")], { judge: "assisted", strictness: "literal" }), { ai: true });
+    t.next(); t.answer(0, { a: "земля" }); t.answer(1, { a: "Земля" });
+    expect(t.task()).toMatchObject({ kind: "grade", context: { pending: [{ answer: "земля" }] } });
+  });
+
   it("leaves the bonuses alone when the same decision is pressed again", () => {
     const t = start(quiz([pick("q1")], { bonuses: { speed: "rank", rankPoints: [30, 10] } }));
     t.next(); t.answer(0, { a: "yes" }); t.answer(1, { a: "no" });
@@ -416,12 +439,13 @@ describe("Quizor on a shared screen: review findings", () => {
     expect(t.scores()).toEqual([130, 0]); expect(t.view().undo).toBeNull();
   });
 
-  it("does not let a rejected answer be changed after the question opened to the others", () => {
-    const t = start(quiz([text("q1", "Земля")], { recipient: "owner", interceptionMode: "secret", interception: true }), { seats: 3 });
+  it.each([[{}], [{ editable: true, timers: { answerSeconds: 0 } }]])("does not let a rejected answer be changed after the question opened to the others %o", (extra) => {
+    const t = start(quiz([text("q1", "Земля")], { recipient: "owner", interceptionMode: "secret", interception: true, ...extra }), { seats: 3 });
     t.next(); const owner = t.view().eligible[0]!;
     t.answer(owner, { a: "Совсем не то" });
     expect(t.view().phase).toBe("answer"); expect(t.view(owner).canEdit).toBe(false);
     expect(t.match.dispatch(owner, { type: "edit" }, ++t.at)).toMatchObject({ ok: false });
+    expect(t.match.dispatch(owner, { type: "answer", questionId: "q1", answers: { a: "Земля" } }, ++t.at)).toMatchObject({ ok: false });
   });
 
   it("believes an exact right answer that looks like a wrong variant", () => {

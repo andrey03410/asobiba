@@ -20,20 +20,20 @@ import { plural, points, signed, standings, verdictOf } from "./words";
 
 const DRAFT_MS = 600;
 /** The answer in the making. A draft leaves the phone only after a touch, and not with every letter. */
-function useAnswer(view: QuizorView, connected: boolean, onAction?: (action: unknown) => void) {
-  const id = view.questionId, [value, setValue] = useState<FormAnswers>(() => ({ ...view.ownAnswer })), [sending, setSending] = useState(false), timer = useRef(0), touched = useRef(false), open = view.canAnswer && connected;
+function useAnswer(view: QuizorView, connected: boolean, enabled: boolean, onAction?: (action: unknown) => void) {
+  const id = view.questionId, [value, setValue] = useState<FormAnswers>(() => ({ ...view.ownAnswer })), [sending, setSending] = useState(false), timer = useRef(0), touched = useRef(false), open = view.canAnswer && connected && enabled;
   const latest = useRef({ value, open, onAction, view }); latest.current = { value, open, onAction, view };
   const sendDraft = () => { window.clearTimeout(timer.current); timer.current = 0; const l = latest.current; if (touched.current && l.open) l.onAction?.({ type: "draft", questionId: id, answers: ready(l.view.fields, l.value, false) }); };
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  // A refused attempt starts from a clean field: the old text must not go out again as a draft.
-  const accepted = useRef(false); if (view.seat !== null && view.submitted.includes(view.seat)) accepted.current = true;
-  useEffect(() => { if (!open || !accepted.current) return; accepted.current = false; if (!view.ownAnswer) { window.clearTimeout(timer.current); touched.current = false; latest.current.value = {}; setValue({}); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
+  // A refused attempt starts from a clean field: the old text must not go out again as a draft. An answer lost with the connection stays.
+  const sent = useRef(false); if (!connected) sent.current = false;
+  useEffect(() => { if (!open || !sent.current) return; sent.current = false; if (!Object.keys(latest.current.view.ownAnswer ?? {}).length) { window.clearTimeout(timer.current); touched.current = false; latest.current.value = {}; setValue({}); } }, [open]);
   // After a break in connection the server gets what was written meanwhile.
   useEffect(() => { if (open) sendDraft(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
   useEffect(() => { setSending(false); }, [view.submitted.length, view.canAnswer, connected]);
   return { value, sending,
     change(field: string, next: unknown) { touched.current = true; setValue((v) => ({ ...v, [field]: next })); window.clearTimeout(timer.current); timer.current = window.setTimeout(sendDraft, DRAFT_MS); },
-    submit() { const l = latest.current; if (!l.open || sending || !canSend(l.view.fields, l.value)) return; window.clearTimeout(timer.current); setSending(true); l.onAction?.({ type: "answer", questionId: id, answers: ready(l.view.fields, l.value, true) }); window.setTimeout(() => setSending(false), 1500); } };
+    submit() { const l = latest.current; if (!l.open || sending || !canSend(l.view.fields, l.value)) return; window.clearTimeout(timer.current); setSending(true); sent.current = true; l.onAction?.({ type: "answer", questionId: id, answers: ready(l.view.fields, l.value, true) }); window.setTimeout(() => setSending(false), 1500); } };
 }
 
 function Top({ view, time }: { view: QuizorView; time: Countdown }) {
@@ -43,7 +43,7 @@ function Top({ view, time }: { view: QuizorView; time: Countdown }) {
 const Message = ({ icon, title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) => <div className="q-msg" role="status">{icon && <div className="q-okm">{icon}</div>}<h1>{title}</h1>{children}</div>;
 
 function Question({ view, look, names, connected, enabled, media, assetUrl, onAction, time }: { view: QuizorView; look: LookId; names: string[]; connected: boolean; enabled: boolean; media: ReactNode; assetUrl(id: string): string; onAction?: (action: unknown) => void; time: Countdown }) {
-  const seat = view.seat!, answer = useAnswer(view, connected && enabled, onAction), top = <Top view={view} time={time} />, own = view.ownAnswer ? answerLine(view.fields, view.ownAnswer) : "", buzz = view.mode === "buzz", words = !view.prompt ? view.blocks.filter((b) => b.type === "text").at(-1)?.text : undefined;
+  const seat = view.seat!, answer = useAnswer(view, connected, enabled, onAction), top = <Top view={view} time={time} />, own = view.ownAnswer ? answerLine(view.fields, view.ownAnswer) : "", buzz = view.mode === "buzz", words = !view.prompt ? view.blocks.filter((b) => b.type === "text").at(-1)?.text : undefined;
   const opened = useRef(Date.now()), prompt = (view.prompt || (media && words)) && <h2 className="q-ptxt" data-long={(view.prompt || words)!.length > 90 || undefined}>{view.prompt || words}</h2>;
   // The reaction is counted from the moment the button became live here: the question itself may have been on for longer.
   const armed = enabled && view.answerOpenedAt != null && view.legal.includes("buzz");
