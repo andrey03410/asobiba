@@ -52,6 +52,15 @@ describe("Quizor on a shared screen: pace", () => {
     expect(t.replay()).toEqual(t.view());
   });
 
+  it("sends phones only the current results, while the screen and an AI player keep the past", () => {
+    const t = start(quiz([text("q1", "Кира"), text("q2", "Рюк")]));
+    t.next(); t.answer(0, { a: "Кира" }); t.answer(1, { a: "Эл" });
+    t.next(); t.answer(0, { a: "Рюк" }); t.answer(1, { a: "Рюк" });
+    expect(t.view(0).history.map((h) => h.questionId)).toEqual(["q2"]);
+    expect(t.view().history.map((h) => h.questionId)).toEqual(["q1", "q2"]);
+    expect(t.match.playerHistory(0)).toMatchObject([{ prompt: "Вопрос q1", reference: "Кира", answers: [{ seat: 0, answer: [{ value: "Кира" }] }, { seat: 1, answer: [{ value: "Эл" }] }] }, { prompt: "Вопрос q2" }]);
+  });
+
   it("turns by itself when the preset asks for it", () => {
     const t = start(quiz([pick("q1"), pick("q2")], { advance: "auto", timers: { revealSeconds: 4 } }));
     t.wait(100);
