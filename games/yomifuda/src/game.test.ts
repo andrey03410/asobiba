@@ -311,3 +311,21 @@ it("keeps author-supplied card and attribute IDs private and plays by the handed
   expect(match.dispatchPlayer(0, { type: "play", round: ai.round, cardId: original.hand[0].id }, 100).ok).toBe(false);
   expect(match.dispatchPlayer(0, { type: "play", round: ai.round, cardId: ai.hand[0].id }, 100).ok).toBe(true);
 });
+
+it("gives an AI player the same context whatever the hidden values are, and every value once it is open", () => {
+  const context = (shift: number) => {
+    const rules = fixture();
+    rules.cards.forEach((card) => { for (const id of Object.keys(card.values)) card.values[id] = (card.values[id]! + shift) % 100; });
+    const h = harness(rules), view = yomifuda.view(h.state, 0);
+    return { h, text: JSON.stringify([yomifuda.playerState(view, 0), yomifuda.playerActions(view, 0).map((move) => yomifuda.playerOutcome(view, 0, move)), yomifuda.playerHistory!(h.state, 0)]) };
+  };
+  const [one, two] = [context(0), context(37)];
+  expect(one.text).toBe(two.text);
+  one.h.playAll();
+  const first = one.h.state.outcome.map((o) => o.value);
+  one.h.wake(1_000_000); one.h.readyAll();
+  expect(one.h.state.phase).toBe("choose");
+  const history = yomifuda.playerHistory!(one.h.state, 0) as { battle: number; cards: { value: number }[] }[];
+  expect(history).toHaveLength(1);
+  expect(history[0]!.cards.map((card) => card.value)).toEqual(first);
+});

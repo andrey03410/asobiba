@@ -1,3 +1,4 @@
+import { yomifudaGuide, yomifudaHistory, yomifudaOutcome, yomifudaState } from "./player";
 import { PlayerHandles, actionError, defineGame, seriesSchema, type GameContext, type RoundResult } from "@asobiba/sdk";
 import { z } from "zod";
 import { YOMIFUDA_GUIDE } from "./guide";
@@ -64,6 +65,8 @@ export interface YomifudaState {
   attributeId: string;
   attributeBag: string[];
   outcome: Outcome[];
+  /** Revealed battles before the current one. Absent in matches started before this field. */
+  history?: { round: number; attributeId: string; chosen: (string | null)[]; outcome: Outcome[] }[];
   choiceStartedAt: number;
   revealStartedAt: number | null;
   revealEndsAt: number | null;
@@ -142,6 +145,7 @@ function applyAction(s: YomifudaState, seat: number, action: YomifudaAction, ctx
   if (drawPile.length > 0) for (const hand of hands) hand.push(drawPile.shift()!);
   return { ...s, ...nextAttribute(s, ctx), phase: "choose" as const, round: s.round + 1, drawPile, hands,
     chosen: s.chosen.map(() => null), ready: ready.map(() => false), outcome: [],
+    history: [...(s.history ?? []), { round: s.round, attributeId: s.attributeId, chosen: s.chosen, outcome: s.outcome }],
     choiceStartedAt: ctx.now, revealStartedAt: null, revealEndsAt: null };
 }
 function view(s: YomifudaState, seat: number | null): YomifudaView {
@@ -215,6 +219,7 @@ export const yomifuda = defineGame<YomifudaRules, YomifudaVisual, YomifudaState,
     if (view.canReady) return [{ type: "ready", fields: { round: view.round } }];
     return view.canPlay ? view.hand.map(card => ({ type: "play", fields: { round: view.round, cardId: card.id } })) : [];
   },
+  playerGuide: yomifudaGuide, playerState: yomifudaState, playerOutcome: yomifudaOutcome, playerHistory: yomifudaHistory,
   applyAction,
   nextWakeAt: (s) => s.phase === "reveal" ? s.revealEndsAt : null,
   wake: (s, ctx) => s.phase === "reveal" && s.revealEndsAt !== null && ctx.now >= s.revealEndsAt ? { ...s, phase: "review" } : s,

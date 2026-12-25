@@ -73,38 +73,23 @@ function fixture(game, config) {
   return config;
 }
 
+/** Ready moves of one type, whether the server listed them one by one or as a table. */
+const ready = (event, type) => event.moves.list.filter(m => m.type === type).flatMap(m => m.rows
+  ? m.rows.map(row => ({ type, ...Object.fromEntries(m.fields.map((name, i) => [name, row[i]])) })) : [{ type, ...m.fields }]);
+
 // These decisions consume only the acting player's MCP event.
 function decide(game, event) {
-  const view = event.state.game;
-  const has = type => event.actions.some(a => a.type === type);
-  if (game === "tic-tac-toe") {
-    const i = view.cells.indexOf(-1);
-    return { type: "place", row: Math.floor(i / view.width), col: i % view.width };
-  }
-  if (game === "jinchi") {
-    if (has("roll")) return { type: "roll" };
-    if (has("skip-impossible")) return { type: "skip-impossible" };
-    if (has("place")) {
-      const placement = event.actions.find(a => a.type === "place" && Number.isInteger(a.fields?.x));
-      if (placement) return { type: "place", ...placement.fields };
-    }
-    if (has("reroll")) return { type: "reroll" };
-  }
-  if (game === "russkoe-pole") {
-    if (has("spin")) return { type: "spin" };
-    if (has("solve") && view.question.includes("мурлычет")) return { type: "solve", text: "кот" };
-  }
+  const view = event.state;
+  const has = type => event.moves.list.some(a => a.type === type);
+  for (const type of { "tic-tac-toe": ["place"], jinchi: ["roll", "skip-impossible", "place", "reroll"], "russkoe-pole": ["spin"], yomifuda: ["play", "ready"] }[game] ?? [])
+    if (has(type)) return ready(event, type)[0];
+  if (game === "russkoe-pole" && has("solve") && view.question.includes("мурлычет")) return { type: "solve", text: "кот" };
   if (game === "quizor") {
-    if (has("answer") && view.prompt.includes("два плюс два")) {
+    if (has("answer") && view.prompt.includes("два плюс два"))
       return { type: "answer", questionId: view.questionId, answers: { [view.fields[0].id]: "4" } };
-    }
-    if (has("ready")) return { type: "ready", phase: view.phase, ...(view.questionId ? { questionId: view.questionId } : {}) };
+    if (has("ready")) return ready(event, "ready")[0];
   }
-  if (game === "yomifuda") {
-    if (has("play")) return { type: "play", round: view.round, cardId: view.hand[0].id };
-    if (has("ready")) return { type: "ready", round: view.round };
-  }
-  throw new Error(`Unhandled turn in ${game}, phase=${view.phase}, forms=${event.actions.map(a => a.type)}`);
+  throw new Error(`Unhandled turn in ${game}, phase=${view.phase}, moves=${event.moves.list.map(a => a.type)}`);
 }
 
 async function play([game, presetId, count]) {
@@ -132,12 +117,14 @@ async function play([game, presetId, count]) {
     const deadline = Date.now() + 90000;
     while (players.some(p => !p.finished) && Date.now() < deadline) {
       for (const player of players.filter(p => !p.finished)) {
-        const { event, instructions } = await call(player.c, "agent_wait", { ...player.conn, after: player.after, timeoutMs: 100 });
+        const { event, brief, instructions } = await call(player.c, "agent_wait", { ...player.conn, after: player.after, timeoutMs: 100 });
         assert.ok(instructions);
         if (!event) continue;
+        if (event.seat !== null) assert.equal(!!brief, !player.briefed, "the rules come once with the first event");
+        player.briefed ||= !!brief;
         player.after = event.cursor;
         if (event.kind === "finished") {
-          assert.ok(event.state.result);
+          assert.ok(event.match.result);
           player.finished = true;
         } else if (event.kind === "turn") {
           const action = decide(game, event);

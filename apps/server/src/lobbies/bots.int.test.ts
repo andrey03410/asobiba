@@ -70,7 +70,7 @@ it("isolates two equally named players' forms and hands, including across restar
   const see = async (key:string, controller?:string) => (await svc.botWait(id,key,0,0,undefined,controller)).event!;
   const a = await see(first.key,controller);
   const b = await see(second.key);
-  const hand = (event: typeof a) => event.actions.map(form => String(form.fields?.cardId));
+  const hand = (event: typeof a) => event.moves!.list.flatMap(form => "rows" in form ? form.rows.map(row => String(row[form.fields.indexOf("cardId")])) : [String(form.fields?.cardId)]);
   expect(hand(a)).toHaveLength(3);
   expect(hand(b)).toHaveLength(3);
   for (const id of hand(a)) expect(JSON.stringify(b)).not.toContain('"'+id+'"');
@@ -79,7 +79,7 @@ it("isolates two equally named players' forms and hands, including across restar
   expect(await svc.restoreAll()).toMatchObject({restored:1});
   const restored = await see(first.key,controller);
   expect(hand(restored)).toEqual(hand(a));
-  await expect(svc.botAct(id,first.key,a.cursor,{type:"play",...a.actions[0]?.fields},controller)).rejects.toMatchObject({code:"stale_agent_event"});
+  await expect(svc.botAct(id,first.key,a.cursor,{type:"play",round:1,cardId:hand(a)[0]},controller)).rejects.toMatchObject({code:"stale_agent_event"});
 });
 
 it("revokes a removed bot, keeps numbers unique and cancels an outstanding wait", async () => {
@@ -162,7 +162,9 @@ it("seats several players of one token, each with its own key, and drops them al
   const see = async (key: string) => (await lobbies.botWait(id, key, 0, 0, undefined, controller)).event!;
   const [a, b] = [await see(first.key), await see(second.key)];
   expect(a.seat).not.toBe(b.seat);
-  for (const form of a.actions) expect(JSON.stringify(b)).not.toContain(`"${String(form.fields?.cardId)}"`);
+  const cards = (a.state.hand as { cardId: string }[]).map(({ cardId }) => cardId);
+  expect(cards).toHaveLength(3);
+  for (const card of cards) expect(JSON.stringify(b)).not.toContain(`"${card}"`);
   await auth.revokeToken(user.id, controller);
   for (const { key } of [first, second]) await expect(see(key)).rejects.toMatchObject({ status: 403 });
 });
@@ -235,4 +237,18 @@ it("does not count seats of a revoked token", async () => {
   await expect(join(rooms[1]!.url, fresh!.token.id)).rejects.toMatchObject({ code: "ai_player_quota" });
   await auth.revokeToken(user.id, old!.token.id);
   await join(rooms[1]!.url, fresh!.token.id);
+});
+
+it("keeps a simultaneous decision valid when another seat decides first, but never twice", async () => {
+  const { user } = await signUp(test, "owner");
+  const svc = test.services.lobbies;
+  const { url, id } = await svc.create(user, { config: presetDocument(yomifuda, yomifuda.presets[0]) });
+  const [first, second] = [await svc.joinBot(url, { name: "Рин", attempt: randomString(40) }), await svc.joinBot(url, { name: "Мику", attempt: randomString(40) })];
+  await svc.start(user, id);
+  const see = async (key: string) => (await svc.botWait(id, key, 0, 0)).event!;
+  const play = (event: Awaited<ReturnType<typeof see>>) => ({ type: "play", round: 1, cardId: (event.state.hand as { cardId: string }[])[0]!.cardId });
+  const [a, b] = [await see(first.key), await see(second.key)];
+  await svc.botAct(id, second.key, b.cursor, play(b));
+  await svc.botAct(id, first.key, a.cursor, play(a));
+  await expect(svc.botAct(id, first.key, a.cursor, play(a))).rejects.toMatchObject({ code: "stale_agent_event" });
 });

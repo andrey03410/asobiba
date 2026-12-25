@@ -197,3 +197,14 @@ export function hasPlacement(state: PlacementState): boolean {
 export function createPlacementProbe(state: PlacementState, seat: number): (x: number, y: number, rotated: boolean) => string | null {
   return (x, y, rotated) => placementError(state, seat, x, y, rotated);
 }
+
+/** Every legal anchor of the seat, without building a list. */
+export function eachPlacement(state: PlacementState, seat: number, visit: (action: PlacementAction) => void): void {
+  if (state.result || !state.dice || !active(state, seat) || state.currentSeat !== seat) return;
+  for (const rotated of rotations(state)) scan(state, seat, rotated, (x, y) => { visit({ type: 'place', x, y, rotated }); return true; });
+}
+export function countPlacements(state: PlacementState, seat: number): number {
+  let count = 0;
+  eachPlacement(state, seat, () => { count++; });
+  return count;
+}

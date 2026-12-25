@@ -3,7 +3,7 @@ import { grantForUser } from "../kaname";
 import { AI_PLAYER_LIMIT, playerPolicy } from "../policy";
 import { PLAYER_TOKEN_PREFIX } from "../auth/service";
 import type { BotOptions, BotDifficulty, ConfigDto, CreateLobbyRequest, LobbyAgentAssignment, LobbyAgentCommand, LobbyDto, LobbyInvitationDto, LobbyStatus, LobbySummaryDto, ServerMessage, UserDto } from "@asobiba/api";
-import { collectAssetRefs, describeConfig, type ConfigDocument, type VideoDirective, type DispatchResult, type GameCatalog, Match, type MatchLogEntry, type MatchRecord } from "@asobiba/sdk";
+import { collectAssetRefs, describeConfig, movePage, type ConfigDocument, type VideoDirective, type DispatchResult, type GameCatalog, Match, type MatchLogEntry, type MatchRecord } from "@asobiba/sdk";
 import { quizorCanUseAgentPresenter, quizorCanUseAlgorithm, type QuizorRules } from "@asobiba/game-quizor";
 import { isDeepStrictEqual } from "node:util";
 import { Prisma } from "../generated/prisma/client";
@@ -13,7 +13,7 @@ import type { Env } from "../env";
 import { hasViewMedia, viewMediaRefs } from "../games/media-refs";
 import { badRequest, conflict, forbidden, notFound } from "../http-errors";
 import { newId, randomSeed, randomString, sha256 } from "../ids";
-import { BOT_INSTRUCTIONS, BOT_LEASE_MS, BotConnection, botKey, botOptions, insertBot, makePlayerHandles, parseBotLink, playerSnapshot, seatProjection } from "./bot-seat";
+import { BOT_INSTRUCTIONS, BOT_LEASE_MS, BotConnection, botKey, botOptions, checkMove, flatAction, insertBot, makePlayerHandles, parseBotLink, playerBrief, playerEvent, playerSnapshot, seatProjection, unavailable } from "./bot-seat";
 import { LobbyAgent, type AgentEvent } from "./agent";
 
 export interface Subscriber {
@@ -601,8 +601,16 @@ export class LobbyService {
       waitingConnection = bot;
       await this.advanceForPlayer(room);
       const event = this.botEvent(room, member.userId, bot, true);
-      const instructions = BOT_INSTRUCTIONS[member.botDifficulty as BotDifficulty];
-      if (after !== event.cursor) return { result: { event, instructions } };
+      const difficulty = member.botDifficulty as BotDifficulty, instructions = BOT_INSTRUCTIONS[difficulty];
+      if (after !== event.cursor) {
+        // The rules travel with the first event of a match, so a reconnected or a rematch player always has them.
+        // after: 0 means the player has nothing yet: a new chat on the same seat or a lost first answer.
+        const first = room.match && event.seat !== null && (after === 0 || bot.briefed !== room.matchId);
+        const brief = first ? playerBrief(room.match!.game, room.match!.config, difficulty, room.match, event.seat) : undefined;
+        if (first) bot.briefed = room.matchId;
+        bot.deliver(event, room.match?.decisionKey);
+        return { result: { event: playerEvent(room.match, event), ...(brief ? { brief } : {}), instructions } };
+      }
       const remaining = deadline - Date.now();
       const wait = remaining > 0 && !signal?.aborted ? bot.wait(remaining, signal) : undefined;
       return { result: { event: null, instructions }, wait };
@@ -614,7 +622,53 @@ export class LobbyService {
     }
   }
 
-  botAct(lobbyId: string, key: string, cursor: number, action: unknown, controllerId?: string) {
+  /** Rules, meanings and the open history of the seat. Works before the start too. */
+  botBrief(lobbyId: string, key: string, controllerId?: string) {
+    return this.lock(lobbyId, async () => {
+      const member = await this.botMember(lobbyId, key, controllerId);
+      const room = await this.room(lobbyId);
+      await this.renewBot(room, member.userId);
+      await this.advanceForPlayer(room);
+      const seat = this.viewerSeat(room, member.userId);
+      const match = seat === null ? null : room.match;
+      const config = match?.config ?? (await this.loadRow(lobbyId)).config as unknown as ConfigDocument;
+      const game = match?.game ?? this.deps.catalog.get(config.game);
+      if (!game) throw notFound("Игра не найдена");
+      return playerBrief(game, config, member.botDifficulty as BotDifficulty, match, seat);
+    });
+  }
+
+  private botTurn<T>(lobbyId: string, key: string, controllerId: string | undefined, read: (match: Match, seat: number, event: ReturnType<BotConnection["current"]>) => T) {
+    return this.lock(lobbyId, async () => {
+      const member = await this.botMember(lobbyId, key, controllerId);
+      const room = await this.room(lobbyId);
+      const bot = await this.renewBot(room, member.userId);
+      await this.advanceForPlayer(room);
+      const event = this.botEvent(room, member.userId, bot, false);
+      if (!room.match || event.seat === null || event.kind === "paused") throw conflict("no_turn", "Партия сейчас не идёт. Продолжайте agent_wait.");
+      return read(room.match, event.seat, event);
+    });
+  }
+
+  /** Another page of the moves, or the consequences of one move the player thought of. */
+  botMoves(lobbyId: string, key: string, input: { page?: number; action?: Record<string, unknown> }, controllerId?: string) {
+    return this.botTurn(lobbyId, key, controllerId, (match, seat, event) => {
+      if (event.kind !== "turn") throw conflict("no_turn", "Сейчас не ваш ход. Продолжайте agent_wait.");
+      return input.action
+        ? { cursor: event.cursor, check: checkMove(match, seat, event.actions, input.action) }
+        : { cursor: event.cursor, moves: movePage(match.game, seatProjection(match, seat).game, seat, event.actions, input.page) };
+    });
+  }
+
+  botBoard(lobbyId: string, key: string, x: number, y: number, controllerId?: string) {
+    return this.botTurn(lobbyId, key, controllerId, (match, seat) => {
+      if (!match.game.playerBoard) throw badRequest("no_board", "В этой игре поле целиком приходит в agent_wait");
+      return match.game.playerBoard(seatProjection(match, seat).game, x, y);
+    });
+  }
+
+  botAct(lobbyId: string, key: string, cursor: number, input: unknown, controllerId?: string) {
+    const action = flatAction(input);
     return this.lock(lobbyId, async () => {
       const member = await this.botMember(lobbyId, key, controllerId);
       const room = await this.room(lobbyId);
@@ -622,12 +676,13 @@ export class LobbyService {
       const now = this.deps.now();
       await this.advanceForPlayer(room, now);
       const event = this.botEvent(room, member.userId, bot, false);
-      if (!room.match || event.cursor !== cursor || event.kind !== "turn" || event.seat === null)
+      if (!room.match || event.kind !== "turn" || event.seat === null || (event.cursor !== cursor && !bot.stillOpen(cursor, event, room.match.decisionKey)))
         throw conflict("stale_agent_event", "Получите актуальное состояние своего места");
       const type = action && typeof action === "object" && "type" in action ? action.type : undefined;
-      if (!event.actions.some(form => form.type === type)) throw badRequest("bad_action", "Это действие сейчас недоступно");
+      if (!event.actions.some(form => form.type === type)) throw unavailable(event.actions);
       const result = room.match.dispatchPlayer(event.seat, action, now);
-      if (!result.ok) throw badRequest(result.error.code, result.error.message);
+      if (!result.ok) throw badRequest(result.error.code, result.error.code === "bad_action"
+        ? "Поля действия не подходят. Передайте {type, ...поля} из moves со значениями, которые там разрешены." : result.error.message);
       bot.invalidate();
       await this.saveLog(room);
       await this.afterMatchChange(room);

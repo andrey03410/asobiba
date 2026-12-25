@@ -1,4 +1,4 @@
-import { packJinchiView } from "./wire";
+import { jinchiActions, jinchiBoard, jinchiGuide, jinchiMovesPerPage, jinchiOutcome, jinchiState } from "./player";
 import { actionError, defineGame, type GameContext, type RoundResult } from "@asobiba/sdk";
 import { z } from "zod";
 import { JINCHI_GUIDE } from "./guide";
@@ -22,6 +22,9 @@ export interface JinchiEvent {
   seat: number;
   type: "roll" | "place" | "skip" | "capture" | "eliminate" | "objects" | "reroll";
   text: string;
+  /** Top left corner of a placed rectangle. */
+  x?: number;
+  y?: number;
 }
 export interface JinchiState {
   width: number;
@@ -139,9 +142,9 @@ function canAnyoneGrow(state: JinchiState): boolean {
   return false;
 }
 
-function event(state: JinchiState, seat: number, type: JinchiEvent["type"], text: string): JinchiState {
+function event(state: JinchiState, seat: number, type: JinchiEvent["type"], text: string, at?: { x: number; y: number }): JinchiState {
   const id = (state.events.at(-1)?.id ?? -1) + 1;
-  return { ...state, events: [...state.events.slice(-99), { id, seat, type, text }] };
+  return { ...state, events: [...state.events.slice(-99), { id, seat, type, text, ...at }] };
 }
 
 function finish(state: JinchiState, reason: string, summary: string, forcedWinners?: number[]): JinchiState {
@@ -382,7 +385,7 @@ export const jinchi = defineGame({
         indices.push(i);
       }
     }
-    let next = event({ ...state, cells }, seat, "place", `Поставлен прямоугольник ${width}×${height}`);
+    let next = event({ ...state, cells }, seat, "place", `Поставлен прямоугольник ${width}×${height}`, { x: action.x, y: action.y });
     const { captured, enemies } = captureTerritory(next, seat);
     if (captured.length > 0) next = event(next, seat, "capture", `Окружено ${captured.length} клеток${enemies > 0 ? `, из них чужих — ${enemies}` : ""}`);
     const scores = [...state.scores];
@@ -416,26 +419,8 @@ export const jinchi = defineGame({
     const impossibleRoll = Boolean(state.dice && !state.result && !hasPlacement(state));
     return { ...state, canAct, impossibleRoll, canRotate: !state.turnRotationLocked, canReroll: canAct && canReroll(state), canSkip: canAct && impossibleRoll && canReroll(state) };
   },
-  playerActions: (view: JinchiView, seat) => {
-    if (view.currentSeat !== seat || !view.canAct) return [];
-    if (!view.dice) return [{ type: "roll" }];
-    // List a bounded sample and offer free coordinates for every other legal anchor.
-    const anchors = findPlacements(view, seat, undefined, 12);
-    return [
-      ...anchors.map(({ type, ...fields }) => ({ type, fields })),
-      ...(anchors.length === 12 ? [{ type: "place", fields: {
-        x: { type: "integer", minimum: 0, maximum: view.width - 1 },
-        y: { type: "integer", minimum: 0, maximum: view.height - 1 },
-        rotated: view.canRotate ? { type: "boolean" } : false,
-      }, description: "Любая допустимая позиция прямоугольника по правилам размещения." }] : []),
-      ...(view.canReroll ? [{ type: "reroll" }] : []),
-      ...(view.canSkip ? [{ type: "skip-impossible" }] : []),
-    ];
-  },
-  compactPlayerView: (view: JinchiView) => view.area > 2_500 ? {
-    boardEncoding: "Поля идут по строкам. # — стена, . — пусто, 1–8 — место плюс один. runs: длина в системе 36, двоеточие, символ и точка с запятой.",
-    ...packJinchiView(view) as object,
-  } : view,
+  playerActions: jinchiActions, playerGuide: jinchiGuide, playerState: jinchiState, playerOutcome: jinchiOutcome,
+  playerBoard: jinchiBoard, movesPerPage: jinchiMovesPerPage,
   info: JINCHI_INFO, tuning: JINCHI_TUNING, promptExamples: JINCHI_PROMPT_EXAMPLES, examplePresetId: "duel",
   summarizeConfig: summarizeJinchiConfig,
   guide: JINCHI_GUIDE, presets: JINCHI_PRESETS, slots: [], themes: [],

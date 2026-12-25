@@ -1,3 +1,4 @@
+import { tttGuide, tttOutcome, tttState } from "./player";
 import { actionError, defineGame, type RoundResult, type Seat } from "@asobiba/sdk";
 import { TIC_TAC_TOE_INFO, TIC_TAC_TOE_PROMPT_EXAMPLES, TIC_TAC_TOE_TUNING, summarizeTicTacToeConfig } from "./info";
 import { z } from "zod";
@@ -226,6 +227,8 @@ export const ticTacToe = defineGame({
     return view.placement === "gravity" ? { type: "drop", fields: { col } }
       : { type: "place", fields: { row: Math.floor(index / view.width), col } };
   }),
+
+  playerGuide: tttGuide, playerState: tttState, playerOutcome: tttOutcome,
 
   guide: TIC_TAC_TOE_GUIDE,
   ai: [

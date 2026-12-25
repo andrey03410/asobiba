@@ -77,11 +77,12 @@ async function aiStep(ai, lobbyId, seen) {
   const { event } = (await ai.call("agent_wait", { lobbyId, key: ai.conn.key, after: ai.after, timeoutMs: 100 })).json;
   if (!event) return null;
   ai.after = event.cursor;
-  const g = event.state?.game;
-  if (g) seen?.push(event.state);
-  if (event.kind === "turn" && g?.phase === "choose") {
-    assert.equal(event.actions.length, 1); assert.equal(event.actions[0].type, g.block.mode, "the AI is told the right action");
-    await ai.call("agent_act", { lobbyId, key: ai.conn.key, cursor: event.cursor, action: choice(g, 1) });
+  const g = event.state;
+  if (event.seat !== null) seen?.push(event);
+  if (event.kind === "turn" && g.phase === "choose") {
+    assert.equal(event.moves.list.length, 1); const form = event.moves.list[0]; assert.equal(form.type, g.mode, "the AI is told the right action");
+    const pick = { items: g.items.map((i) => ({ id: i.item })), round: g.round, block: { mode: g.mode, pick: form.fields.order?.minItems, categories: g.categories?.map((c) => ({ id: c.category, capacity: c.one ? "one" : "any" })) } };
+    await ai.call("agent_act", { lobbyId, key: ai.conn.key, cursor: event.cursor, action: choice(pick, 1) });
     ai.moves++;
   }
   return event.kind;
@@ -226,7 +227,7 @@ host("finish"); await until(() => all().every((x) => x.match.phase === "finished
 for (let i = 0; i < 40 && (await aiStep(ai, lobby.id, aiSeen)) !== "finished"; i++);
 // Nothing opened early on any device: no message before a reveal carries a table.
 for (const x of all()) for (const m of x.raw.filter((r) => ["choose", "countdown"].includes(r.phase))) assert.equal(JSON.parse(m.text).match.game.table, null);
-for (const state of aiSeen) if (["choose", "countdown", "reveal"].includes(state.game.phase)) assert(!state.game.table, "the AI sees no table early");
+for (const event of aiSeen) if (["choose", "countdown", "reveal"].includes(event.state.phase)) assert(!event.state.choices, "the AI sees no table early");
 // 8. The same lobby plays another evening.
 await tv.request("POST", `/api/lobbies/${lobby.id}/start`); await until(() => all().every((x) => x.game?.phase === "choose" && x.game.round === 1 && x.match.phase === "playing"), "rematch"); assert.equal(phones[0].game.mine.order[0], null);
 await save("scenario.json", { lobbyId: lobby.id, configId, waited, handover, aiMoves: ai.moves, phases: phones[0].raw.map((r) => `${r.round}:${r.phase}`).filter((x, i, a) => x !== a[i - 1]) });

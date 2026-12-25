@@ -319,7 +319,7 @@ describe("AI seats", () => {
   it("offers one complete choice of the right kind and nothing after it", () => {
     for (const [id, type] of [["kiss-marry-kill", "sort"], ["save-two", "pick"], ["top-five", "pick"], ["one-line", "line"]] as const) {
       const t = start({ config: doc(id) }), actions = sorting.playerActions(t.view(0), 0);
-      expect(actions.map((a) => a.type)).toEqual([type]); expect(sorting.playerActions(t.view(0), 1)).toEqual([]);
+      expect(actions.map((a) => a.type)).toEqual(Array(type === "line" ? 8 : 1).fill(type)); expect(sorting.playerActions(t.view(0), 1)).toEqual([]);
       t.choose(0, 1); expect(sorting.playerActions(t.view(0), 0)).toEqual([]);
       const ctx = { rules: doc(id).rules, seats: 3, rng: createRng(3), now: 0 }, state = sorting.setup({ ...ctx, round: 1, firstSeat: 0 });
       for (let i = 0; i < 30; i++) expect(isActionError(sorting.applyAction(state, 0, sorting.sampleAction!(state, 0, ctx)!, ctx))).toBe(false);

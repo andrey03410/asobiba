@@ -20,6 +20,7 @@ const game = defineGame({
   nextWakeAt: (state) => !state.finished ? state.endAt ?? null : null,
   wake: (state) => ({ ...state, finished: true }),
   currentSeats: (state) => Array.from({ length: state.seats }, (_, seat) => seat), legalActions: () => [{ add: 1 as const }], playerActions: () => [],
+  playerGuide: () => ({ state: {}, actions: {}, outcome: {}, hidden: [], strategy: [] }), playerState: () => ({}), playerOutcome: () => null,
   applyAction: (state, _seat, action) => "answers" in action ? { ...state, ownAnswer: action.answers } : state, roundResult: (state) => state.finished ? { winners: [0], losers: [], draw: false, reason: "done" } : null,
   applyControl: (state, raw, ctx) => {
     const action = raw as { type: string; seat?: number; online?: boolean };

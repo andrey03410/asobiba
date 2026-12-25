@@ -10,7 +10,7 @@ type Scope = NonNullable<TokenDto["scope"]>;
 /** Different names let one chat keep both connections. */
 const CONNECTION: Record<Scope, string> = { organizer: "asobiba", player: "asobiba-player" };
 
-const PLAYER_TOOLS = ["prepare_join", "join_by_link", "attach", "wait", "act", "media", "detach"].map((tool) => `mcp__${CONNECTION.player}__agent_${tool}`);
+const PLAYER_TOOLS = ["prepare_join", "join_by_link", "attach", "wait", "brief", "moves", "board", "act", "media", "detach"].map((tool) => `mcp__${CONNECTION.player}__agent_${tool}`);
 
 /** Claude Code subagent that sees the player connection only. */
 export const PLAYER_SUBAGENT = `---
@@ -19,6 +19,7 @@ description: Играет за одно место в Asobiba. Передай с
 tools: ${PLAYER_TOOLS.join(", ")}
 ---
 Займи одно место по полученной ссылке и играй до конца партии: agent_wait, затем agent_act, затем снова agent_wait.
+С первым событием приходит brief: прочитай правила и порядок размышления целиком.
 Свой attempt получи через agent_prepare_join. Ключ места никому не показывай.
 Решай сам по правилам и тому, что видно с твоего места. В конце кратко сообщи итог.
 `;

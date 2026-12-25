@@ -152,4 +152,46 @@ describe("seat-only MCP", () => {
     await join(second.url, "Хару");
     await expect(join(second.url, "Лишний")).rejects.toThrow(/ai_player_quota/);
   });
+
+  it("gives the rules once, all moves with outcomes, a check of an idea and a readable board", async () => {
+    const owner = await signUp(t, "owner");
+    const { lobbies } = t.services;
+    const lobby = await lobbies.create(owner.user, { config: { sdk: 1, game: "tic-tac-toe", gameVersion: 1, rules: { board: { width: 12, height: 12 }, players: 2 } } });
+    await lobbies.join(owner.user, lobby.id, "spectator");
+    const client = await connect();
+    const seats = [];
+    for (const [name, difficulty] of [["Рин", "maximum"], ["Мику", "low"]] as const)
+      seats.push({ lobbyId: lobby.id, key: (await call(client, "agent_join_by_link", { url: lobby.url, name, difficulty, attempt: (await call(client, "agent_prepare_join")).attempt })).key });
+    const before = await call(client, "agent_brief", seats[0]);
+    expect(before).toMatchObject({ level: "maximum", game: { id: "tic-tac-toe" }, strategy: expect.any(Array) });
+    expect(await call(client, "agent_brief", seats[1])).not.toHaveProperty("strategy");
+    await expect(call(client, "agent_moves", seats[0])).rejects.toThrow(/no_turn/);
+    await lobbies.start(owner.user, lobby.id);
+
+    const raw = await Promise.all(seats.map((seat) => client.callTool({ name: "agent_wait", arguments: { ...seat, timeoutMs: 0 } })));
+    const blocks = raw.map((result) => (result.content as { text: string }[]).map((block) => block.text));
+    const events = blocks.map(([text]) => JSON.parse(text!));
+    const at = events.findIndex(({ event }) => event.kind === "turn"), seat = seats[at]!;
+    for (const { brief } of events) expect(brief.actions.place).toBeTruthy();
+    expect(events[at].event).not.toHaveProperty("board");
+    expect(blocks[at]![0]).not.toContain("\n");
+    expect(blocks[at]![1]!.split("\n")).toHaveLength(14);
+    const { cursor, moves } = events[at].event;
+    expect(moves).toMatchObject({ total: 144, page: 0, pages: 3 });
+    // A lost first answer or a new chat on the same seat starts from zero and gets the rules again.
+    expect((await call(client, "agent_wait", { ...seat, timeoutMs: 0 })).brief.actions).toBeTruthy();
+    await expect(call(client, "agent_moves", { ...seat, action: { type: "drop", col: 0 } })).rejects.toThrow(/Доступны: place/);
+    const second = await call(client, "agent_moves", { ...seat, page: 1 });
+    expect(second).toMatchObject({ cursor, moves: { page: 1 } });
+    const own = { type: "place", row: 5, col: 5 };
+    expect((await call(client, "agent_moves", { ...seat, action: own })).check).toEqual({ action: own, outcome: { run: 1, completes: false, blocks: "" } });
+    await expect(call(client, "agent_board", { ...seat, x: 0, y: 0 })).rejects.toThrow(/no_board/);
+    await expect(call(client, "agent_act", { ...seat, cursor, action: { type: "place", row: 50, col: 0 } })).rejects.toThrow(/bad_cell|bad_action|out/);
+    // The listed shape works too: players copy it as it is.
+    expect(await call(client, "agent_act", { ...seat, cursor, action: { type: "place", fields: { row: 5, col: 5 } } })).toEqual({ ok: true });
+    const next = await call(client, "agent_wait", { ...seat, after: cursor, timeoutMs: 0 });
+    expect(next).not.toHaveProperty("brief");
+    expect(next.event).toMatchObject({ kind: "observation", state: { lastMoves: [{ row: 5, col: 5 }] } });
+    expect(next.event).not.toHaveProperty("moves");
+  });
 });

@@ -34,6 +34,10 @@ export const raceGame = defineGame({
   currentSeats: (s: RaceState) => (s.winner === null ? [s.turn] : []),
   turnId: (s: RaceState) => s.moves,
   playerActions: (view: RaceState, seat) => view.turn === seat && view.winner === null ? [{ type: "add", fields: { add: { enum: [1, 2] } } }] : [],
+  playerGuide: (rules) => ({ state: { total: "общая сумма" }, actions: { add: `Прибавить 1 или 2. Кто дошёл до ${rules.target}, победил.` },
+    outcome: {}, hidden: ["Ход соперника"], strategy: ["Оставляйте сопернику сумму, из которой он не дойдёт до цели."] }),
+  playerState: (view: RaceState) => ({ total: view.total }),
+  playerOutcome: () => null,
   legalActions: () => [{ add: 1 as const }, { add: 2 as const }],
   applyAction: (s: RaceState, seat, action, ctx) => {
     if (s.winner !== null) return actionError("finished", "Раунд окончен");
@@ -82,6 +86,9 @@ export const driftGame = defineGame({
   }),
   currentSeats: () => [],
   playerActions: () => [{ type: "steer", fields: { speed: { type: "integer", minimum: 0, maximum: 5 } } }],
+  playerGuide: () => ({ state: { positions: "позиции мест" }, actions: { steer: "Задать скорость" }, outcome: {}, hidden: ["Скорости соперников"], strategy: ["Держите высокую скорость."] }),
+  playerState: (view: DriftState) => ({ positions: view.positions }),
+  playerOutcome: () => null,
   legalActions: () => [{ speed: 1 }, { speed: 3 }, { speed: 5 }],
   applyAction: (s: DriftState, seat, action) => {
     const speeds = [...s.speeds];

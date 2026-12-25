@@ -1,4 +1,5 @@
-import { prepareQuizorPlayerAction, quizorPlayerActions, quizorPlayerView, quizorPlayerWireView } from "./player";
+import { prepareQuizorPlayerAction, quizorPlayerActions, quizorPlayerView } from "./player";
+import { quizorGuide, quizorHistory, quizorOutcome, quizorState } from "./player-context";
 import {
   actionError,
   defineGame,
@@ -3717,7 +3718,12 @@ export const quizor = defineGame<
   timeoutPolicy: "skip",
   playerActions: quizorPlayerActions,
   playerView: quizorPlayerView,
-  compactPlayerView: quizorPlayerWireView,
+  playerGuide: quizorGuide,
+  playerState: quizorState,
+  playerOutcome: quizorOutcome,
+  playerHistory: (s, seat) => quizorHistory(view(s, seat).history.map((h) => h.fields.length ? h
+    // A self-paced question never opens for the whole table, so its public fields come from the closed question itself.
+    : { ...h, fields: allQuestions(s.rules).find((q) => q.id === h.questionId)?.fields.map(publicField) ?? [] })),
   preparePlayerAction: prepareQuizorPlayerAction,
   legalActions,
   applyAction,
