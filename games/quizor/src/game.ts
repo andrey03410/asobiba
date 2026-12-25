@@ -1873,6 +1873,10 @@ function canAnswer(s: QuizorState, seat: number): boolean {
   if (settings(s).mode === "buzz") return s.answering === seat;
   return !s.submissions[seat] || settings(s).editable;
 }
+/** Without a clock the table must not wait for a buzz that will never come. */
+const givesUpBuzz = (s: QuizorState, seat: number) =>
+  s.screen !== null && s.answerOpenedAt !== null && (s.phase === "answer" || s.phase === "show") && settings(s).mode === "buzz" &&
+  s.answering === null && s.eligible.includes(seat) && !s.submissions[seat] && !s.buzzes.some((b) => b.seat === seat);
 function allAnswered(s: QuizorState): boolean {
   const actors = connected(s, s.eligible);
   return actors.length > 0 && actors.every((i) => !!s.submissions[i]);
@@ -2585,14 +2589,15 @@ function applyAction(
       }
       return s;
     }
-    if (canAnswer(s, seat)) {
+    const gaveUp = givesUpBuzz(s, seat);
+    if (gaveUp || canAnswer(s, seat)) {
       s.submissions[seat] = {
         answers: {},
         submittedAt: s.now,
         value: cost(s),
         grade: null,
       };
-      if (allAnswered(s) || cfg.mode !== "secret") closeQuestion(s, ctx);
+      if (allAnswered(s) || (!gaveUp && cfg.mode !== "secret")) closeQuestion(s, ctx);
       return s;
     }
     return fail();
@@ -3215,6 +3220,7 @@ function legalHints(s: QuizorState, seat: number | null): string[] {
   )
     legal.push("next-block");
   if (canAnswer(s, seat)) legal.push("answer", "draft", "pass");
+  else if (givesUpBuzz(s, seat)) legal.push("pass");
   if (
     (s.phase === "show" || s.phase === "answer") &&
     settings(s).mode === "buzz" &&

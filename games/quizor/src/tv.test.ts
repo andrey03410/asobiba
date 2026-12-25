@@ -149,6 +149,17 @@ describe("Quizor on a shared screen: answers", () => {
     }
   });
 
+  it("lets everybody give the buzzer up instead of waiting for nothing", () => {
+    const t = start(quiz([pick("q1")], { mode: "buzz" }));
+    t.next();
+    expect(t.view(0).legal).toContain("pass");
+    t.act(0, { type: "pass" });
+    expect(t.view(0).legal).not.toContain("buzz");
+    t.act(1, { type: "pass" });
+    expect(t.view().phase).toBe("reveal");
+    expect(t.scores()).toEqual([0, 0]);
+  });
+
   it("adds up the price of every field", () => {
     const t = start(quiz([{ id: "q1", fields: [{ id: "a", type: "text", answers: [{ text: "Кики" }] }, { id: "b", type: "text", answers: [{ text: "Дзидзи" }], settings: { value: 50 } }] }]));
     t.next();
@@ -166,7 +177,7 @@ describe("Quizor on a shared screen: answers", () => {
     expect(JSON.stringify(t.view(0))).not.toContain("solution");
     t.answer(0, { m: ["x"], o: ["2", "1"], p: { l: "r" }, n: 26 });
     t.host({ type: "close", step: t.view().step });
-    expect(t.view().solution).toEqual({ m: { correct: ["x"] }, o: { order: ["2", "1"] }, p: { pairs: { l: "r" } }, n: { target: 26 } });
+    expect(t.view().solution).toEqual({ m: { correct: ["x"], text: "Вариант 1" }, o: { order: ["2", "1"], text: "Два → Один" }, p: { pairs: { l: "r" }, text: "Лев — Прав" }, n: { target: 26, text: "26 серий" } });
     expect(t.view().answers[0]!.text).toBe("Вариант 1 · Два → Один · Лев — Прав · 26 серий");
   });
 });

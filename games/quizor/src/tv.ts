@@ -1,12 +1,14 @@
 import type { ConfigIssue } from "@asobiba/sdk";
 import { gradePoints, matchesText } from "./judge";
-import { resolveQuestion, type Answers, type AnswerValue, type Field, type QuizorRules, type ResolvedField, type ResolvedQuestion, type Settings } from "./rules";
+import { resolveQuestion, type AnswerValue, type QuizorRules, type ResolvedField, type ResolvedQuestion, type Settings } from "./rules";
 import type { QuizorVisual } from "./visual";
 
 /** What a question can bring and cost, as the shared screen announces it. */
 export interface Stakes { value: number; penalty: number }
 /** The right answer in a form a screen can draw. It travels only with a reveal. */
 export interface Solution {
+  /** The same answer in words. */
+  text: string;
   /** choice, multi: ids of the right options. */
   correct?: string[];
   order?: string[];
@@ -49,15 +51,19 @@ export function isCertain({ field, settings }: ResolvedField, answer: AnswerValu
 export function solutionOf({ fields }: ResolvedQuestion): Record<string, Solution> {
   const out: Record<string, Solution> = {};
   for (const { field, settings } of fields) {
-    if (settings.judge === "poll") continue;
-    if (field.type === "choice") out[field.id] = { correct: field.options.filter((o) => settings.grades.find((g) => g.id === o.grade)?.correct).map((o) => o.id) };
-    else if (field.type === "multi") out[field.id] = { correct: field.options.filter((o) => o.correct).map((o) => o.id) };
-    else if (field.type === "order") out[field.id] = { order: [...field.correct] };
-    else if (field.type === "match") out[field.id] = { pairs: { ...field.correct } };
-    else if (field.type === "number") out[field.id] = { target: field.target };
-    else if (field.type === "point") {
-      const zone = field.zones.find((z) => settings.grades.find((g) => g.id === z.grade)?.correct);
-      out[field.id] = { point: zone?.type === "circle" ? { x: zone.x, y: zone.y, radius: zone.radius }
+    if (settings.judge === "poll" || field.type === "oral") continue;
+    const right = (grade: string) => Boolean(settings.grades.find((g) => g.id === grade)?.correct);
+    if (field.type === "text") out[field.id] = { text: field.answers.find((a) => right(a.grade))?.text ?? "" };
+    else if (field.type === "list") out[field.id] = { text: field.items.map((i) => i.answers[0]!.text).join(", ") };
+    else if (field.type === "choice" || field.type === "multi") {
+      const correct = field.options.filter((o) => "correct" in o ? o.correct : right(o.grade)).map((o) => o.id);
+      out[field.id] = { correct, text: correct.map((id) => nameIn(field.options, id)).join(", ") };
+    } else if (field.type === "order") out[field.id] = { order: [...field.correct], text: fieldText(field, field.correct) };
+    else if (field.type === "match") out[field.id] = { pairs: { ...field.correct }, text: fieldText(field, field.correct) };
+    else if (field.type === "number") out[field.id] = { target: field.target, text: `${typeof field.target === "number" ? field.target : `${field.target.min}–${field.target.max}`}${field.unit ? ` ${field.unit}` : ""}` };
+    else {
+      const zone = field.zones.find((z) => right(z.grade));
+      out[field.id] = { text: "Отмечено на картинке", point: zone?.type === "circle" ? { x: zone.x, y: zone.y, radius: zone.radius }
         : zone ? { x: zone.x + zone.width / 2, y: zone.y + zone.height / 2, radius: Math.max(zone.width, zone.height) / 2 }
           : { ...field.target, radius: .06 } };
     }
@@ -65,23 +71,26 @@ export function solutionOf({ fields }: ResolvedQuestion): Record<string, Solutio
   return out;
 }
 
-const nameIn = (items: { id: string; text: string }[], id: string) => {
+/** What an answer needs to be read: both the author's field and the public one have it. */
+interface Readable { id: string; type: string; unit?: string; options?: Named[]; items?: unknown[]; left?: Named[]; right?: Named[] }
+interface Named { id: string; text: string }
+const nameIn = (items: Named[], id: string) => {
   const index = items.findIndex((i) => i.id === id);
   return index < 0 ? id : items[index]!.text || `Вариант ${index + 1}`;
 };
-function fieldText(field: Field, value: AnswerValue | undefined): string {
-  if (blank(value)) return "";
-  if (field.type === "choice") return nameIn(field.options, String(value));
-  if (field.type === "multi") return (value as string[]).map((id) => nameIn(field.options, id)).join(", ");
-  if (field.type === "order") return (value as string[]).map((id) => nameIn(field.items, id)).join(" → ");
-  if (field.type === "match") return Object.entries(value as Record<string, string>).map(([l, r]) => `${nameIn(field.left, l)} — ${nameIn(field.right, r)}`).join(", ");
+export function fieldText(field: Readable, value: unknown): string {
+  if (blank(value as AnswerValue)) return "";
+  if (field.type === "choice") return nameIn(field.options ?? [], String(value));
+  if (field.type === "multi") return (value as string[]).map((id) => nameIn(field.options ?? [], id)).join(", ");
+  if (field.type === "order") return (value as string[]).map((id) => nameIn((field.items ?? []) as Named[], id)).join(" → ");
+  if (field.type === "match") return Object.entries(value as Record<string, string>).map(([l, r]) => `${nameIn(field.left ?? [], l)} — ${nameIn(field.right ?? [], r)}`).join(", ");
   if (field.type === "point") return "Точка на картинке";
   if (field.type === "oral") return "Устный ответ";
   if (field.type === "number") return `${value}${field.unit ? ` ${field.unit}` : ""}`;
   return Array.isArray(value) ? value.filter((v) => v.trim()).join(", ") : String(value).trim();
 }
 /** An answer in one line, readable without the question. Empty when nothing was answered. */
-export function answerLine(fields: Field[], answers: Answers): string {
+export function answerLine(fields: Readable[], answers: Record<string, unknown>): string {
   const parts = fields.map((f) => { try { return fieldText(f, answers[f.id]); } catch { return ""; } });
   return parts.some(Boolean) ? parts.map((p) => p || "—").join(" · ") : "";
 }
