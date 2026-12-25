@@ -146,13 +146,13 @@ if (flag("browser")) {
   if (!withAi) config.rules.presenter = "optional";
   const { lobby } = (await call("lobby_create", { name: "Вечер · проверка", config, ...(withAi ? { agent } : {}), ...(hostPlays ? { hostRole: "player" } : {}) })).json;
   for (const p of hostPlays ? [b, c] : [b, c, d]) await p.request("POST", `/api/lobbies/${lobby.id}/join`, { role: "player" });
-  const ai = withAi && aiHost(lobby.id, (await call("agent_attach", { lobbyId: lobby.id })).json.key, { think: slow });
+  let ai = withAi && aiHost(lobby.id, (await call("agent_attach", { lobbyId: lobby.id })).json.key, { think: slow });
   console.log(`BROWSER ${web}/lobby/${lobby.id}`);
   const shifts = new Map(), auto = (peer) => { const g = peer.game, step = `${g.questionId}:${g.answering}`; if (!g || peer.done === step) return;
     const shift = shifts.get(peer) ?? shifts.set(peer, shifts.size).get(peer);
-    if (g.legal.includes("answer")) { peer.done = step; setTimeout(() => peer.act({ type: "answer", questionId: g.questionId, answers: answersOf(g, shift) }), slow * (1 + shift)); } };
+    if (g.legal.includes("answer")) { peer.done = step; const send = () => (peer.match.pause || peer.game.paused ? setTimeout(send, 500) : peer.act({ type: "answer", questionId: g.questionId, answers: answersOf(g, shift) })); setTimeout(send, slow * (1 + shift)); } };
   const peers = []; for (const p of hostPlays ? [c] : [c, d]) { const peer = await connect(p, lobby.id, (x) => auto(x)); peers.push(peer); }
-  process.stdin.on("data", async (line) => { const word = String(line).trim(); if (word === "detach" && ai) { ai.stopped = true; await call("agent_detach", { lobbyId: lobby.id, key: ai.key }); console.log("AI is gone"); } if (word === "attach") { aiHost(lobby.id, (await call("agent_attach", { lobbyId: lobby.id })).json.key, { think: slow }); console.log("AI is back"); } });
+  process.stdin.on("data", async (line) => { const word = String(line).trim(); if (word === "detach" && ai) { ai.stopped = true; await call("agent_detach", { lobbyId: lobby.id, key: ai.key }); console.log("AI is gone"); } if (word === "attach") { ai = aiHost(lobby.id, (await call("agent_attach", { lobbyId: lobby.id })).json.key, { think: slow }); console.log("AI is back"); } });
   for (const at = Date.now(); peers[0].match?.phase !== "finished" && Date.now() - at < 30 * 60_000;) await pause(500);
   console.log("FINISHED"); process.exit(0);
 }
