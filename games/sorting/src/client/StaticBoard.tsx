@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { commonTop, LINE_NAMES, LINES, taken, votesOf, winnersOf } from "../choices";
 import { pointsText, type PublicItem } from "../finale";
 import type { SortingView } from "../game";
-import type { Category } from "../rules";
-import { chipGrid, clip, labelWidth, laneBoxes, verdict, type Box } from "./layout";
+import { heroes, type Category } from "../rules";
+import { categoryVerdict, chipGrid, clip, labelWidth, laneBoxes, verdict, type Box } from "./layout";
 import { ICON, LOOK, type Look } from "./looks";
 import { itemNoun, parseVisual, portraitSrc, shortName } from "./parts";
 import { LineArt, pickVerdict } from "./rounds";
@@ -99,6 +99,17 @@ export function StaticBoard({ match, config, assetUrl }: BoardProps) {
         {items.map((item, i) => <g key={item.id}><Face item={item} b={{ x: 20 + i * (pw + 10), y: 118 - (i === 0 ? 8 : 0), w: pw, h: ph }} id={`p${i}`} ring={i === 0 ? look.accent : undefined} /><T x={20 + i * (pw + 10) + pw / 2} y={118 + ph + 18} size={n > 4 ? 10 : 15} anchor="middle" body width={pw + 8}>{shortName(item)}</T></g>)}
         {block.categories.map((c, i) => { const cw = (350 - 10 * (cols - 1)) / cols, b = { x: 20 + (i % cols) * (cw + 10), y: 340 + Math.floor(i / cols) * (slotH + 10), w: cw, h: slotH }, tone = look.tones[c.tone]; return <g key={c.id}><rect x={b.x} y={b.y} width={b.w} height={b.h} rx={look.id === "sakura" ? 24 : look.id === "holo" ? 4 : 0} fill={look.panel} stroke={tone} strokeWidth={look.id === "manga" ? 4 : 2} /><Glyph category={c} x={b.x + 14} y={b.y + slotH / 2 - 15} size={30} color={tone} /><T x={b.x + 56} y={b.y + slotH / 2} size={cols > 1 ? 18 : 24} color={tone} width={cw - 60}>{c.label}</T></g>; })}
         <Panel b={{ x: 20, y: 764, w: 350, h: 56 }} fill={look.accent} width={look.id === "manga" ? 4 : 0} /><T x={195} y={792} size={22} anchor="middle" color={look.onAccent}>Готово</T></>, k)}
+    </svg>;
+  }
+  if (block.reveal === "category") {
+    const placed = table.map((c) => c.mode === "sort" ? c.placement : {}), hero = heroes(block.categories)[0]!, tone = look.tones[hero.tone], said = categoryVerdict(hero.id, placed), count = names.length, cw = 1168 / count, w = Math.min(290, cw - 24), h = w * 1.33, colW = 950 / count, rowH = 500 / block.categories.length;
+    return <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1464" role="img" aria-label="Раскрытие по категориям и таблица"><rect width="1280" height="1464" fill="#000" />
+      {frame(0, 0, 1280, 720, "rc", <><Back h={720} />{head(hero.label, `1 из ${heroes(block.categories).length}`)}
+        {placed.map((p, s) => { const item = items.find((i) => p[i.id] === hero.id), x = 56 + s * cw + (cw - w) / 2; return <g key={s}><Seat seat={s} x={56 + s * cw + cw / 2 - Math.min(75, w / 2)} y={118} w={Math.min(150, w)} h={42} />{item && <><Face item={item} b={{ x, y: 178, w, h }} id={`rc${s}`} ring={said?.agreed.includes(item.id) ? tone : undefined} /><T x={x + w / 2} y={178 + h + 34} size={count > 4 ? 15 : 22} anchor="middle" body width={cw - 10}>{shortName(item)}</T></>}</g>; })}
+        {said && <T x={640} y={676} size={36} anchor="middle" color={tone}>{said.text}</T>}</>)}
+      {frame(0, 744, 1280, 720, "bt", <><Back h={720} />{head("Кто что собрал", counter)}{names.map((_, s) => <Seat key={s} seat={s} x={280 + s * colW} y={100} w={Math.min(170, colW - 10)} h={36} />)}
+        {block.categories.map((c, r) => { const y = 148 + r * rowH; return <g key={c.id}><Panel b={{ x: 56, y, w: 1168, h: rowH - 8 }} radius={18} /><Glyph category={c} x={72} y={y + rowH / 2 - 18} size={28} color={look.tones[c.tone]} /><T x={110} y={y + rowH / 2 - 4} size={20} color={look.tones[c.tone]} width={160}>{c.label}</T>
+          {placed.map((p, s) => { const item = items.find((i) => p[i.id] === c.id), th = rowH - 20; return item ? <g key={s}><image href={portraitSrc(item.image, visual.look, assetUrl)} x={280 + s * colW} y={y + 6} width={th * .75} height={th} />{colW > 200 && <T x={292 + s * colW + th * .75} y={y + rowH / 2 - 4} size={17} body width={colW - th * .75 - 22}>{shortName(item)}</T>}</g> : null; })}</g>; })}</>)}
     </svg>;
   }
   const placements = table.map((c) => c.mode === "sort" ? c.placement : {}), item = items[0]!, card = { x: 56, y: 124, w: 390, h: 520 }, lanes = laneBoxes(block.categories.length, { x: 502, y: 124, w: 722, h: 520 }), note = verdict(item.id, placements, block.categories);

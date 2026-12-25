@@ -2,12 +2,12 @@ import type { CSSProperties } from "react";
 import { commonTop, LINE_NAMES, LINES, sharedOf, taken, votesOf, winnersOf, type Choice, type Placement } from "../choices";
 import { pointsText, votesText, type PublicItem } from "../finale";
 import type { PublicBlock, SortingView } from "../game";
-import type { LookId } from "../rules";
+import { heroes, type LookId } from "../rules";
 import type { Stage } from "./clock";
-import { verdict } from "./layout";
+import { categoryVerdict, verdict } from "./layout";
 import { LOOK } from "./looks";
 import { CategoryIcon, Chip, fitSize, Glyph, itemNoun, PortraitCard, seatStyle, shortName, Thumb, Tile, toneOf } from "./parts";
-import { ResultTable, type Common } from "./Results";
+import { BuildTable, ResultTable, type Common } from "./Results";
 
 /** Everything a round shows to a whole room: choice, reveal and talk. A phone gets the same parts in its own proportions. */
 export interface RoundProps extends Common { view: SortingView }
@@ -112,8 +112,20 @@ function SortReveal({ view, names, look, assetUrl, stage, phone = false }: Round
       {said && <span className="k-stamp k-head" key={`${item.id}!`} style={said.category ? toneOf(l, said.category) : undefined}>{said.text}</span>}</div>
     <div className={`k-lanes${two ? " is-two" : ""}${crowd(names)}`} style={css({ "--label": `${Math.ceil(label)}px`, "--rows": Math.ceil(categories.length / (two ? 2 : 1)) })}>{categories.map((c) => <div key={c.id} className="k-lane k-panel" style={{ ...toneOf(l, c), "--fit": `calc(${fit.toFixed(1)}px * var(--size))` } as CSSProperties}><span className="srt-cat"><CategoryIcon category={c} size={phone ? 22 : two ? 30 : 44} assetUrl={assetUrl} />{c.label}</span><Seats key={item.id} seats={stage.open.filter((s) => placements[s]![item.id] === c.id)} names={names} look={look} /></div>)}</div></>;
 }
+const placementsOf = (view: SortingView) => view.table!.map((c): Placement => c.mode === "sort" ? c.placement : {});
+/** By category: everybody turns over the card they put into the category on the screen. */
+function CategoryReveal({ view, names, look, assetUrl, stage }: RoundProps & { stage: Stage }) {
+  const category = heroes((view.block as SortPublic).categories)[stage.item]!, placements = placementsOf(view), said = stage.verdict ? categoryVerdict(category.id, placements) : null, count = names.length;
+  return <div className={`k-own${count > 4 ? " is-crowd" : ""}`} style={{ ...toneOf(LOOK[look], category), "--n": count, "--cols": count > 4 ? Math.ceil(count / 2) : count } as CSSProperties} key={category.id}>{placements.map((placement, s) => {
+      const item = view.items.find((i) => placement[i.id] === category.id), open = stage.open.includes(s);
+      return <article key={s} className={`${open ? "is-open" : ""}${item && said?.agreed.includes(item.id) ? " is-agreed" : ""}`} style={css({ "--i": s })}><Chip seat={s} names={names} look={look} />
+        <div className="k-turn">{open && item ? <PortraitCard item={item} look={look} assetUrl={assetUrl} index={s} /> : <span className="k-shut k-panel"><CategoryIcon category={category} size={96} assetUrl={assetUrl} /></span>}</div>
+        <h2>{open ? item ? item.name : "не успел" : ""}</h2></article>; })}
+    {said && <span className="k-stamp k-head">{said.text}</span>}</div>;
+}
 export function revealTitle(view: SortingView, stage: Stage): [title: string, counter: string] {
   const { block } = view;
+  if (block.mode === "sort" && block.reveal === "category") { const all = heroes(block.categories); return [all[stage.item]!.label, `${stage.item + 1} из ${all.length}`]; }
   if (block.mode === "sort") return ["Кто куда положил", `${itemNoun(view.items)} ${stage.item + 1} из ${view.items.length}`];
   if (block.mode === "line") return ["Кто кого забрал", view.title];
   if (!block.ordered || block.pick === 1) return ["Кого выбрали", view.title];
@@ -122,7 +134,7 @@ export function revealTitle(view: SortingView, stage: Stage): [title: string, co
 }
 export function RevealBody(props: RoundProps & { stage: Stage; phone?: boolean }) {
   const { view, stage, phone, names } = props, { block } = view;
-  if (block.mode === "sort") return <SortReveal {...props} />;
+  if (block.mode === "sort") return block.reveal === "category" ? <CategoryReveal {...props} /> : <SortReveal {...props} />;
   if (block.mode === "pick") return block.ordered && block.pick > 1 ? <TopReveal {...props} /> : <PickReveal {...props} />;
   const field = <Field {...props} />;
   return <>{phone ? <div className="k-mini">{field}</div> : field}<aside className={`k-side${crowd(names)}`}>{names.map((_, s) => <Took key={s} {...props} seat={s} open={stage.open.includes(s)} />)}{stage.verdict && names.length > 3 && !phone && <LineSum view={view} />}</aside></>;
@@ -152,17 +164,18 @@ function TopReview(props: RoundProps) {
       {rows.length > 3 && <ul className="k-rest">{rows.slice(3).map((r) => <li key={r.item.id} className="k-panel"><span>{r.rank}</span><Thumb item={r.item} look={look} assetUrl={assetUrl} /><strong>{shortName(r.item)}</strong><span>{r.points}</span></li>)}</ul>}</div>
     <WhoTable {...props} /></>;
 }
-export const reviewTitle = (view: SortingView) => view.block.mode === "pick" ? view.block.ordered && view.block.pick > 1 ? view.title.length > 22 ? view.title : `${view.title}: итог` : view.title : view.title === view.block.title ? "Обсуждаем" : view.title;
+const SortReview = (props: RoundProps & { block: SortPublic }) => <div className={`srt-area${props.block.reveal === "category" ? " is-built" : ""}`}>{props.block.reveal === "category" ? <BuildTable {...props} items={props.view.items} table={props.view.table!} /> : <ResultTable {...props} items={props.view.items} table={props.view.table!} />}</div>;
+export const reviewTitle = (view: SortingView) => view.block.mode === "sort" && view.block.reveal === "category" ? "Кто что собрал" : view.block.mode === "pick" ? view.block.ordered && view.block.pick > 1 ? view.title.length > 22 ? view.title : `${view.title}: итог` : view.title : view.title === view.block.title ? "Обсуждаем" : view.title;
 export function TvReview(props: RoundProps) {
   const { view, names } = props, { block } = view;
-  if (block.mode === "sort") return <div className="srt-area"><ResultTable {...props} block={block} items={view.items} table={view.table!} /></div>;
+  if (block.mode === "sort") return <SortReview {...props} block={block} />;
   if (block.mode === "pick") return block.ordered && block.pick > 1 ? <TopReview {...props} /> : <PickReview {...props} />;
   return <><Field {...props} stage="over" /><aside className={`k-side has-next${crowd(names)}`}>{names.map((_, s) => <Took key={s} {...props} seat={s} open />)}<LineSum view={view} /></aside></>;
 }
 
 export function PhoneReview(props: RoundProps & { seat: number }) {
   const { view, names, look, assetUrl, seat } = props, { block } = view;
-  if (block.mode === "sort") return <div className="srt-area"><ResultTable {...props} block={block} items={view.items} table={view.table!} /></div>;
+  if (block.mode === "sort") return <SortReview {...props} block={block} />;
   if (block.mode === "line") return <><div className="k-mini"><Field {...props} stage="over" phone /></div>{names.map((_, s) => <Took key={s} {...props} seat={s} open />)}<LineSum view={view} /></>;
   if (block.ordered && block.pick > 1) {
     const rows = topRows(view), place = (p: number | null | undefined) => p == null ? "у вас не в топе" : `у вас ${p + 1}-е место`;

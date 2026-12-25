@@ -1,7 +1,7 @@
 import { isEmpty } from "./choices";
 import { createCatalog, createRng, describeGame, isActionError, Match, presetDocument, simulate, validateConfig, type ConfigDocument } from "@asobiba/sdk";
 import { describe, expect, it } from "vitest";
-import { ABSENT_MS, buildFinale, commonTop, COUNTDOWN_MS, demoCharacters, demoPosters, FINALE_OPEN_MS, KMK, NEXT_GUARD_MS, revealMs, rulesSchema, schedule, sharedOf, sorting, SORTING_GUIDE, TIERS, UNDO_MS, winnersOf, votesOf,
+import { ABSENT_MS, buildFinale, commonTop, COUNTDOWN_MS, demoCharacters, demoPosters, FINALE_OPEN_MS, KMK, NEXT_GUARD_MS, put, revealMs, rulesSchema, schedule, sharedOf, sorting, sortSteps, SORTING_GUIDE, TIERS, UNDO_MS, winnersOf, votesOf,
   type Block, type Choice, type PlayedRound, type SortBlock, type SortingAction, type SortingRules, type SortingView, type SortingVisual } from "./index";
 
 const catalog = createCatalog([sorting]);
@@ -329,6 +329,36 @@ describe("AI seats", () => {
     const t = start({ config: doc("one-line"), shared: true }); [0, 1, 2].forEach((s) => t.choose(s, 1, 6));
     expect(JSON.stringify(sorting.observeForAgent!(t.view()))).not.toContain("answers");
     t.match.advance(100_000); expect(sorting.observeForAgent!(t.view()).comment!.text).toContain("единогласно диагональ вниз");
+  });
+});
+
+describe("reveal by category", () => {
+  const one = (id: string) => ({ id, label: id, capacity: "one" as const }), ideal = [one("cast"), one("plot"), one("art"), one("music"), { id: "out", label: "out", capacity: "any" as const }];
+  const parse = (block: object) => rulesSchema.safeParse({ blocks: [{ mode: "sort", id: "i", title: "I", rounds: 1, perRound: 5, items: demoPosters(), categories: ideal, reveal: "category", ...block }] });
+  it("takes a step for every one-card category and leaves the rest to the table", () => {
+    const { blocks } = parse({}).data!, b = blocks[0]!;
+    expect(b.mode === "sort" && sortSteps(b, 5)).toBe(4); expect(b.mode === "sort" && sortSteps({ ...b, reveal: "card" }, 5)).toBe(5);
+    const beats = schedule("lively", { mode: "sort", ordered: false, pick: 1, items: 4, seats: 3 }).beats; expect(beats.filter((x) => x.kind === "card")).toHaveLength(4);
+  });
+  it("needs categories to go through and stays off by default", () => {
+    expect(parse({ categories: ideal.slice(3) }).success).toBe(false); expect(parse({ reveal: undefined }).data!.blocks[0]).toMatchObject({ reveal: "card" });
+  });
+  it("never leaves a category empty: only the spare card goes aside", () => {
+    const { blocks } = parse({}).data!, b = blocks[0] as SortBlock, empty = { a: null, b: null, c: null, d: null, e: null };
+    const first = put(empty, "a", "out", b); expect(first).toMatchObject({ a: "out" }); expect(put(first, "b", "out", b)).toEqual({ ...empty, b: "out" });
+    expect(put(first, "b", "out", { ...b, reveal: "card" })).toMatchObject({ a: "out", b: "out" }); expect(put(put(first, "b", "art", b), "a", "art", b)).toEqual({ ...empty, a: "art" });
+    expect(parse({ perRound: 3 }).success).toBe(false);
+    const config = doc("anime-tier-list"); Object.assign(config.rules.blocks[0]!, { ...b, rounds: 1, items: demoPosters() });
+    const t = start({ config, shared: true }), ids = t.view(0).items.map((i) => i.id), send = (...where: string[]) => t.match.dispatch(0, { type: "sort", round: 1, placements: ids.map((item, i) => ({ item, category: where[i]! })) }, 1);
+    expect(send("out", "out", "cast", "plot", "art").ok).toBe(false); expect(send("out", "music", "cast", "plot", "art").ok).toBe(true);
+    expect(simulate(sorting, config, { rounds: 20 })).toMatchObject({ finished: 20, issues: [] });
+  });
+  it("ends the reveal when the last category is open", () => {
+    const config = doc("kiss-marry-kill"), b = config.rules.blocks[0]!; if (b.mode !== "sort") throw new Error("sort expected");
+    b.reveal = "category"; b.categories = [...b.categories.slice(0, 2), { ...b.categories[2]!, capacity: "any" }];
+    const t = start({ config, shared: true }); [0, 1, 2].forEach((s) => t.choose(s, 1)); t.match.advance(1 + COUNTDOWN_MS);
+    const ends = t.view().revealStartedAt! + revealMs("lively", { mode: "sort", ordered: false, pick: 1, items: 2, seats: 3 });
+    t.match.advance(ends - 1); expect(t.view().phase).toBe("reveal"); t.match.advance(ends); expect(t.view().phase).toBe("review");
   });
 });
 

@@ -36,6 +36,17 @@ export function verdict(item: string, table: Placement[], categories: Category[]
   return counts[0]!.n > (counts[1]?.n ?? 0) ? { text: `${counts[0]!.c.label}!`, category: counts[0]!.c } : { text: "Раскол!", category: null };
 }
 
+/** What the table says about one category once every card in it is open. `agreed` — the cards named more than once. */
+export function categoryVerdict(category: string, table: Placement[]): { text: string; agreed: string[] } | null {
+  const cards = table.flatMap((p) => Object.keys(p).filter((id) => p[id] === category));
+  if (!cards.length) return { text: "Никто не успел", agreed: [] };
+  if (cards.length < 2) return null;
+  const agreed = [...new Set(cards)].filter((id) => cards.filter((x) => x === id).length > 1), most = Math.max(...agreed.map((id) => cards.filter((x) => x === id).length), 0);
+  if (!agreed.length) return { text: "Все против всех!", agreed };
+  if (agreed.length > 1) return { text: "Раскол!", agreed };
+  return { text: most === cards.length ? "Единогласно!" : `${["", "", "Двое", "Трое", "Четверо", "Пятеро", "Шестеро", "Семеро"][most]} сошлись!`, agreed };
+}
+
 /** One column of labels for all lanes: as wide as the longest label needs, never more than half. */
 export function labelWidth(labels: string[], lane: Box, glyph: number, icon: number): number {
   const longest = Math.max(...labels.map((l) => l.length));

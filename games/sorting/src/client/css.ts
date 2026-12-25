@@ -64,14 +64,14 @@ ${face("Douga Manrope", "manrope-700", 700)}
 /* TV: choice */
 .srt-cards{--w:240px;display:flex;justify-content:center;gap:40px}
 .srt-cards[data-count="4"]{--w:218px;gap:32px}
-.srt-cards[data-count="5"]{--w:190px;gap:26px}
+.srt-cards[data-count="5"]{--w:208px;gap:14px}
 .srt-cards[data-count="6"]{--w:164px;gap:20px}
 .srt-cards[data-count="1"]{--w:285px}
 .srt-card{display:flex;flex-direction:column;align-items:center;width:calc(var(--w) + 70px);text-align:center;animation:srt-rise .6s cubic-bezier(.2,.8,.3,1) calc(var(--i)*.13s) both}
-.srt-cards[data-count="4"] .srt-card{width:268px}.srt-cards[data-count="5"] .srt-card{width:212px}.srt-cards[data-count="6"] .srt-card{width:178px}
+.srt-cards[data-count="4"] .srt-card{width:268px}.srt-cards[data-count="5"] .srt-card{width:222px}.srt-cards[data-count="6"] .srt-card{width:178px}
 .srt-card>.srt-portrait{width:var(--w);height:calc(var(--w)*1.325);flex:none}
 .srt-card h2{margin-top:18px;font-size:calc(30px*var(--size));line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:100%}
-.srt-card.is-bare h2{-webkit-line-clamp:3}
+.srt-card.is-bare h2,.srt-cards[data-count="5"] h2{-webkit-line-clamp:3}
 .srt-card:has(.is-poster) h2{font-size:calc(24px*var(--size))}
 .srt-cards:is([data-count="5"],[data-count="6"]) .srt-card:has(.is-poster) h2{font-size:calc(19px*var(--size))}
 .srt-card p{font-size:21px;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}

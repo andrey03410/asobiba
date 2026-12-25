@@ -12,7 +12,7 @@ export const FINALE_OPEN_MS = 10 * 60_000;
 
 /** What happens during a reveal, in ms from its start. The server takes the deadline from the same list the screens play. */
 export type Beat =
-  /** sort: card `item` comes forward. */
+  /** sort: step `item` begins — a card comes forward or, by category, the next category is asked. */
   | { at: number; kind: "card"; item: number }
   /** The choice of this seat opens. In `sort` — for the card in front. */
   | { at: number; kind: "seat"; seat: number; item?: number }
@@ -22,6 +22,7 @@ export type Beat =
   | { at: number; kind: "place"; seat: number; place: number }
   | { at: number; kind: "verdict"; item?: number };
 export interface Schedule { beats: Beat[]; total: number }
+/** `items` — cards on the table; in `sort` — steps of the reveal, see `sortSteps`. */
 export interface RevealShape { mode: "sort" | "pick" | "line"; ordered: boolean; pick: number; items: number; seats: number }
 
 const HOPS = 9;

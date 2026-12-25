@@ -1,12 +1,12 @@
 import { Match, presetDocument, validateConfig, createCatalog, type BoardProps, type ConfigDocument, type StageMenu } from "@asobiba/sdk";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { COUNTDOWN_MS, demoCharacters, demoPosters, ICONS, LINES, LOOKS, NEXT_GUARD_MS, schedule, sorting, TONES, type Block, type Category, type SortingRules, type SortingView } from "../index";
+import { COUNTDOWN_MS, demoCharacters, demoPosters, ICONS, LINES, LOOKS, NEXT_GUARD_MS, schedule, sorting, TONES, type Block, type Category, type Placement, type SortingRules, type SortingView } from "../index";
 import { sortingClient } from "./index";
 import { stageAt } from "./clock";
 import { SORTING_CSS } from "./css";
 import { backCommand, hostActions, nextRound } from "./host";
-import { chipGrid, laneBoxes, verdict } from "./layout";
+import { categoryVerdict, chipGrid, laneBoxes, verdict } from "./layout";
 import { ICON, LOOK } from "./looks";
 import { needsFrame } from "./parts";
 
@@ -41,6 +41,11 @@ describe("layout", () => {
     const cats = categories(3), say = (...votes: (string | null)[]) => verdict("x", votes.map((v) => ({ x: v })), cats)?.text;
     expect(say("c0", "c0", "c0")).toBe("Единогласно!"); expect(say("c0", "c1", "c2")).toBe("Все против всех!"); expect(say("c0", "c0", "c1")).toBe("Категория 0!");
     expect(say("c0", "c0", "c1", "c1")).toBe("Раскол!"); expect(say("c0", null)).toBeUndefined(); expect(say(null, null)).toBe("Никто не успел");
+  });
+  it("comments on a category", () => {
+    const say = (...cards: (string | null)[]) => categoryVerdict("c", cards.map((id): Placement => id ? { [id]: "c", other: "d" } : {}));
+    expect(say("a", "a", "a")).toEqual({ text: "Единогласно!", agreed: ["a"] }); expect(say("a", "a", "b")).toEqual({ text: "Двое сошлись!", agreed: ["a"] }); expect(say("a", "b", "x")!.text).toBe("Все против всех!");
+    expect(say("a", "a", "b", "b")!.text).toBe("Раскол!"); expect(say("a", null, null)).toBeNull(); expect(say(null, null)!.text).toBe("Никто не успел");
   });
   it("frames small and landscape pictures", () => { expect(needsFrame(600, 800)).toBe(false); expect(needsFrame(200, 300)).toBe(true); expect(needsFrame(1920, 1080)).toBe(true); });
 });
@@ -111,6 +116,19 @@ describe("boards", () => {
     const tv = render(config, { match: match.view(null), controlRole: "host" }), phone = render(config, { match: match.view(0), seat: 0, onAction() {} });
     expect(viewOf(match).phase).toBe("review"); expect(tv).toContain("k-podium"); expect(tv.match(/is-gold/g)).toHaveLength(1); expect(phone).toContain("у вас 1-е место"); expect(phone).not.toContain("не в топе");
     expect(render(config, { match: match.view(null), staticRender: true })).toMatch(/^<svg/);
+  });
+  it("goes category by category and puts together what everybody has built", () => {
+    for (const seats of [1, 3, 8]) for (const phones of [false, true]) {
+      const config = doc("anime-tier-list"), b = config.rules.blocks[0] as Extract<Block, { mode: "sort" }>, playerNames = Array.from({ length: seats }, (_, i) => `Игрок ${i}`); config.rules.players = seats;
+      Object.assign(b, { reveal: "category", ordered: false, perRound: 5, rounds: 1, categories: categories(5).map((c, i) => ({ ...c, capacity: i < 4 ? "one" : "any" })) });
+      expect(validateConfig(createCatalog([sorting]), config).ok).toBe(true);
+      const match = open(config, !phones, seats), show = () => phones ? render(config, { match: match.view(0), seat: 0, onAction() {}, playerNames }) : render(config, { match: match.view(null), controlRole: "host", playerNames });
+      for (let s = 0; s < seats; s++) choose(match, s); match.advance(1 + COUNTDOWN_MS);
+      expect(viewOf(match).phase).toBe("reveal"); expect(show()).toContain("k-own"); expect(show()).toMatch(/[1-4] из 4/);
+      const svg = render(config, { match: sortingClient.previewMatch(config, "end", 3), staticRender: true }); expect(svg).toContain("Кто что собрал"); expect(svg).not.toMatch(/NaN|undefined/);
+      if (phones) match.dispatchControl("host", { type: "next", step: viewOf(match).step }, 1 + COUNTDOWN_MS + NEXT_GUARD_MS); else match.advance(100_000);
+      if (viewOf(match).phase === "review") { expect(show()).toContain("k-built"); expect(show()).toContain("is-rest"); }
+    }
   });
   it("opens the reveal on phones only without a shared screen, and gives the host the wheel there", () => {
     const config = doc("best-of-six"), match = open(config, false); [0, 1, 2].forEach((s) => choose(match, s)); match.advance(1 + COUNTDOWN_MS);

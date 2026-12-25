@@ -1,4 +1,4 @@
-import type { Block, Category } from "./rules";
+import { spareSeats, type Block, type SortBlock } from "./rules";
 
 /** categoryId by card id; null — not placed. */
 export type Placement = Record<string, string | null>;
@@ -27,11 +27,16 @@ export function isComplete(choice: Choice): boolean {
 export const isEmpty = (choice: Choice) => choice.mode === "sort" ? Object.values(choice.placement).every((v) => v === null)
   : choice.mode === "pick" ? choice.order.every((v) => v === null) : choice.line === null;
 
-/** A single-seat category keeps the newest card. */
-export function put(placement: Placement, item: string, category: string | null, categories: Pick<Category, "id" | "capacity">[]): Placement {
-  const next = { ...placement, [item]: category };
-  if (category !== null && categories.find((c) => c.id === category)?.capacity === "one")
-    for (const other of Object.keys(next)) if (other !== item && next[other] === category) next[other] = null;
+/** A full category keeps the newest card. When the reveal runs by category, the open ones take only what is left over:
+ * with every card placed no single-seat category can stay empty. */
+export function put(placement: Placement, item: string, category: string | null, block: Pick<SortBlock, "categories" | "reveal">): Placement {
+  const next = { ...placement, [item]: category }, { categories } = block, others = Object.keys(next).filter((id) => id !== item);
+  if (category === null) return next;
+  if (categories.find((c) => c.id === category)?.capacity === "one") { for (const other of others) if (next[other] === category) next[other] = null; }
+  else if (block.reveal === "category") {
+    const open = others.filter((id) => categories.some((c) => c.id === next[id] && c.capacity === "any"));
+    for (const id of open.slice(0, Math.max(0, open.length + 1 - spareSeats(block, others.length + 1)))) next[id] = null;
+  }
   return next;
 }
 
