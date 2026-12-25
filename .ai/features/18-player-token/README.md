@@ -2,11 +2,11 @@
 id: 18
 title: Один игровой токен на несколько ИИ-игроков
 track: product
-stage: build
+stage: merged
 branch: feat/18-player-token
-pr:
+pr: https://github.com/andrey03410/asobiba/pull/25
 started: 2026-12-25
-merged:
+merged: 2026-12-25
 ---
 
 # 18. Один игровой токен на несколько ИИ-игроков
@@ -22,9 +22,9 @@ merged:
 - [x] Продукт — [product.md](product.md)
 - [x] Техника — [tech.md](tech.md)
 - [x] План — [plan.md](plan.md)
-- [ ] Реализация и QG — verify.md
-- [ ] Проверка владельцем — пропущена, автономный режим
-- [ ] Влито
+- [x] Реализация и QG — [verify.md](verify.md)
+- [x] Проверка владельцем — пропущена, автономный режим
+- [x] Влито — [PR #25](https://github.com/andrey03410/asobiba/pull/25)
 
 ## Хвосты
 
