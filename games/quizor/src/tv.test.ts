@@ -137,6 +137,15 @@ describe("Quizor on a shared screen: answers", () => {
     expect(t.scores()).toEqual([100, -50, 0]);
   });
 
+  it.each([[50, -50], [null, 0]])("asks one price for a mistake however many extra options were taken (penalty %s)", (penalty, points) => {
+    const options = ["a", "b", "c", "d"].map((id, i) => ({ id, text: id, correct: i < 2 }));
+    const t = start(quiz([{ id: "q1", prompt: "Какие?", fields: [{ id: "a", type: "multi", scoring: "per-item", options }] }], { penalty }), { seats: 3 });
+    t.next();
+    t.answer(0, { a: ["c", "d"] }); t.answer(1, { a: ["a", "c"] }); t.answer(2, { a: ["a"] });
+    expect(t.scores()).toEqual([points, points, 50]);
+    expect(t.replay()).toEqual(t.view());
+  });
+
   it("lets the author price a wrong buzz apart from the question", () => {
     const rules = (extra: object) => quiz([pick("q1")], { mode: "buzz", interception: false, ...extra });
     for (const [extra, penalty] of [[{}, 100], [{ penalty: 30 }, 30], [{ penalty: 0 }, 0]] as const) {

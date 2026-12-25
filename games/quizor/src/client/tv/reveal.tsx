@@ -1,3 +1,4 @@
+import { LOOK } from "@asobiba/looks";
 import type { CSSProperties } from "react";
 import type { PublicAnswer, PublicField } from "../../game";
 import { Media, Shot, type Shown } from "./media";
@@ -56,7 +57,7 @@ function Result(props: Stage & { shown: Shown; now: number; muted: boolean; paus
 
 export function Rows({ view, look, names, ai }: Pick<Stage, "view" | "look" | "names"> & { ai: boolean }) {
   const n = view.answers.length;
-  return <div className="q-rows" data-n={n > 6 ? "crowd" : n > 4 ? "many" : undefined}>{view.answers.map((a, i) => { const v = verdictOf(a, view); return <div key={a.seat} className={`q-row is-${v.mark}`} style={{ "--i": i } as CSSProperties}><Chip look={look} seat={a.seat} name={names[a.seat]!} /><strong>{v.text}</strong><p>{v.by && <b className={`q-by${v.by === "host" ? " q-by-host" : ""}`}>{judgeName(v.by, ai)}</b>}{v.reason}</p><Points mark={v.mark} value={v.points} /></div>; })}</div>;
+  return <div className="q-rows" data-n={n > 6 ? "crowd" : n > 4 ? "many" : undefined} style={{ "--who": `${Math.round(Math.min(200, Math.max(104, 26 + 24 * LOOK[look].size * LOOK[look].em * Math.max(...view.answers.map((a) => names[a.seat]!.length)))))}px` } as CSSProperties}>{view.answers.map((a, i) => { const v = verdictOf(a, view); return <div key={a.seat} className={`q-row is-${v.mark}`} style={{ "--i": i } as CSSProperties}><Chip look={look} seat={a.seat} name={names[a.seat]!} /><strong>{v.text}</strong><p>{v.by && <b className={`q-by${v.by === "host" ? " q-by-host" : ""}`}>{judgeName(v.by, ai)}</b>}{v.reason}</p><Points mark={v.mark} value={v.points} /></div>; })}</div>;
 }
 export const judgeName = (by: "ai" | "presenter" | "host", ai: boolean) => by === "host" ? "Хозяин" : by === "ai" || ai ? "ИИ" : "Ведущий";
 

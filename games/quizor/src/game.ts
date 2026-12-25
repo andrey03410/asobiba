@@ -658,6 +658,9 @@ function holdIntro(s: QuizorState) {
 }
 /** Seats have no say in the pace while everybody looks at one screen. */
 const screenLeads = (s: QuizorState) => Boolean(s.screen?.shared && s.screen.online) && (s.phase === "preload" || holds(s));
+/** The shared screen names one price of a mistake, so extra wrong options do not add a hidden one. An authored "fail" keeps its loss. */
+const mistake = (s: QuizorState, grade: { grade: string; points: number }) =>
+  s.screen && grade.grade === "miss" && grade.points < 0 ? 0 : grade.points;
 const stepOf = (s: QuizorState) =>
   JSON.stringify([s.round, s.roundId, s.played.length, s.phase === "show" ? "answer" : s.phase, s.attemptCounts]);
 const remarkKey = (s: QuizorState) => s.phase === "intro" ? `round:${s.roundId}` : `question:${s.active?.question.id}`;
@@ -1658,7 +1661,7 @@ function resumeJudgedBuzz(s: QuizorState): boolean {
   if (retry) {
     s.rejectedAttempts[seat] = structuredClone(sub);
     s.retryPenalty[seat] +=
-      sub.grade.points === 0 ? 0 - penaltyOf(cfg, sub.value) : sub.grade.points;
+      mistake(s, sub.grade) === 0 ? 0 - penaltyOf(cfg, sub.value) : sub.grade.points;
     delete s.submissions[seat];
     delete s.drafts[seat];
   }
@@ -1720,7 +1723,7 @@ function finishScores(s: QuizorState, ctx: Ctx) {
   for (const answer of answers) {
     const p = s.players[answer.seat];
     const sub = s.submissions[answer.seat];
-    let points = answer.points;
+    let points = mistake(s, answer);
     const special = s.active.question.special?.type;
     const wager = s.bids[answer.seat];
     if (
@@ -2528,7 +2531,7 @@ function applyAction(
         if (s.attemptCounts[seat] < cfg.attempts) {
           s.rejectedAttempts[seat] = structuredClone(s.submissions[seat]);
           s.retryPenalty[seat] +=
-            grade.points === 0 ? 0 - penaltyOf(cfg, s.submissions[seat].value) : grade.points;
+            mistake(s, grade) === 0 ? 0 - penaltyOf(cfg, s.submissions[seat].value) : grade.points;
           delete s.submissions[seat];
           delete s.drafts[seat];
         }

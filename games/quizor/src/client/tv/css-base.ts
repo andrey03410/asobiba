@@ -49,7 +49,7 @@ export const BASE_CSS = `
 .is-res u.is-left{transform:translateX(-100%)}.is-res u.is-left::after{left:auto;right:0}.is-res u::after{content:"";position:absolute;left:0;top:100%;width:3px;height:calc(10px + var(--lift)*36px);background:var(--p)}
 .q-a-pt .q-art em{position:absolute;width:96px;height:96px;margin:-48px;border:6px solid var(--ok);border-radius:50%;box-shadow:0 0 0 2000px #0006}.q-a-pt u,.q-f-pt u{position:absolute;width:40px;height:40px;margin:-20px;display:grid;place-items:center;border-radius:50%;border:3px solid #fff;background:var(--p,var(--accent));color:var(--on-tone);font-weight:700;font-size:19px;text-decoration:none}
 .q-a-text{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:18px}.q-a-text .q-plate{align-self:end;padding:18px 26px;background:var(--ok);color:var(--on-tone)}.q-a-text .q-plate:only-child{align-self:center;padding:40px 44px}.q-a-text .q-plate:only-child h2{font-size:calc(100px*var(--size))}.q-plate small{font-size:20px;font-weight:700}.q-plate h2{font-size:calc(38px*var(--size));margin:6px 0 4px!important}.q-plate p{font-size:23px;font-weight:700}
-.q-row{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-content:center;align-items:center;gap:7px 16px;padding:8px 20px;background:var(--panel)}.q-row .q-chip{text-align:center;padding:7px 8px;font-size:calc(24px*var(--size))}
+.q-row{display:grid;grid-template-columns:var(--who,104px) minmax(0,1fr) auto;align-content:center;align-items:center;gap:7px 16px;padding:8px 20px;background:var(--panel)}.q-row .q-chip{text-align:center;padding:7px 8px;font-size:calc(24px*var(--size))}
 .q-row strong{font-size:25px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.q-row p{grid-column:1/3;font-size:20px;line-height:1.22;color:var(--muted)}.q-row .q-pts{grid-area:1/3/3/4}.q-v-reveal[data-t=two] .q-row strong{font-size:22px}
 .q-by{display:inline-block;padding:0 8px;margin-right:8px;background:var(--accent);color:var(--on-accent)}.q-by-host{background:var(--ink);color:var(--bg)}
 .q-pts{display:flex;align-items:center;gap:8px;font-size:22px}.q-pts b{font-size:calc(34px*var(--size));min-width:2em;text-align:right}.is-ok .q-pts,.is-ok .q-okm{color:var(--ok)}.is-no .q-pts,.is-no .q-okm{color:var(--no)}.is-part .q-pts,.is-part .q-okm{color:var(--half)}.is-none .q-pts{color:var(--muted)}
@@ -76,7 +76,7 @@ export const BASE_CSS = `
 .q-menu{gap:16px}.q-menu .q-two{display:grid;grid-template-columns:1fr 1fr;gap:9px}.q-menu .q-two .g-act{min-height:46px;font-size:17px}
 .q-fix{display:grid;gap:12px}.q-fx>div:first-child{display:flex;align-items:center;gap:10px;margin-bottom:7px}.q-fx .q-chip{font-size:calc(17px*var(--size));padding:4px 10px}.q-fx em{flex:1;min-width:0;font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.q-fx b{font-size:19px;margin-left:auto}
 .q-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}.g-menu .q-seg button{min-height:42px;font-size:16px;border-radius:6px}.g-menu .q-seg .is-on,.g-menu .q-seg .is-on:hover{background:var(--ink);color:var(--panel)}
-.q-fx.q-pt{display:grid;grid-template-columns:1fr 150px;gap:12px;align-items:center}.q-fx.q-pt>div:first-child{margin:0}
+.q-fx.q-pt{display:grid;grid-template-columns:1fr 124px;gap:10px;align-items:center}.q-fx.q-pt>div:first-child{margin:0;min-width:0}
 
 /* ===== Композиции вопроса ===== */
 /* Голограмма: пульт. Вопрос слева сверху, картинка справа */
