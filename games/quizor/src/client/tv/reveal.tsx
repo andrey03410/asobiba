@@ -52,7 +52,7 @@ function Result(props: Stage & { shown: Shown; now: number; muted: boolean; paus
   const text = view.reference || (view.solution ? "" : "Верного ответа нет");
   return <div className={`q-res q-a-text${shown.visual ? "" : " is-alone"}`}>{shown.visual && <Media {...props} />}
     <div className="q-plate"><small>{view.solution && Object.keys(view.solution).length ? "Правильный ответ" : "Ответ"}</small>
-      {!one && view.solution && !shown.visual ? <ul>{view.fields.map((f) => <li key={f.id}><span>{f.label}</span><b>{view.solution![f.id]?.text ?? "любое мнение"}</b></li>)}</ul> : <h2 data-long={text.length > 60 ? "xl" : text.length > 22 ? "l" : text.length > 8 ? "m" : undefined}>{text}</h2>}{words && <p>{words}</p>}</div></div>;
+      {!one && view.solution && !shown.visual ? <ul>{view.fields.map((f) => <li key={f.id}><span>{f.label}</span><b>{view.solution![f.id]?.text ?? "любое мнение"}</b></li>)}</ul> : <h2 style={{ "--fit": `${Math.round(410 / (longestWord(text) * LOOK[look].em * (LOOK[look].upper ? 1.18 : 1.05)))}px` } as CSSProperties} data-long={text.length > 60 ? "xl" : text.length > 22 ? "l" : text.length > 8 ? "m" : undefined}>{text}</h2>}{words && <p>{words}</p>}</div></div>;
 }
 
 export function Rows({ view, look, names, ai }: Pick<Stage, "view" | "look" | "names"> & { ai: boolean }) {

@@ -2955,7 +2955,7 @@ function applyControl(
       replaceGrade(s, seat, grade, fieldId, undefined, { by: "ai", reason });
     }
     for (const seat of new Set(action.grades.map((g) => g.seat)))
-      s.submissions[seat].grade!.explanation = action.grades.filter((g) => g.seat === seat && g.reason).map((g) => g.reason).join("; ");
+      s.submissions[seat].grade!.explanation = [...new Set(action.grades.filter((g) => g.seat === seat && g.reason).map((g) => g.reason))].join("; ");
     afterPresenterGrading(s, ctx);
     // A wrong first answer may open the question to the others: words about it would give the right one away.
     if (action.remark && (s.phase as string) === "reveal") s.remarks[remarkKey(s)] = action.remark;
