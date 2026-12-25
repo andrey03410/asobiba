@@ -29,7 +29,7 @@ export function jinchiGuide(rules: JinchiRules): PlayerGuide {
       cycle: "номер круга: за круг ходит каждый оставшийся игрок",
       figure: "выпавшая фигура, ширина×высота без поворота",
       canRotate: "можно ли повернуть фигуру",
-      players: "по местам: cells — клетки сейчас, points — очки, flags — захваченные флаги, rerolls — запасные броски, noRotationNext — следующий свой ход без поворота, out — выбыл",
+      players: "по местам: cells — клетки сейчас, points — очки, если они отличаются от cells: клетки, баланс спецклеток и флаги, flags — захваченные флаги, rerolls — запасные броски, noRotationNext — следующий свой ход без поворота, out — выбыл",
       freeCells: "сколько клеток ещё никому не принадлежит",
       objects: "флаги и спецклетки, которые ещё можно взять: kind, x, y, value",
       events: "что случилось с вашего прошлого хода, по порядку",
@@ -42,8 +42,10 @@ export function jinchiGuide(rules: JinchiRules): PlayerGuide {
       "skip-impossible": "Пропустить ход: фигуру некуда поставить. Запасной бросок сохраняется.",
     },
     outcome: {
+      size: "ширина×высота фигуры с учётом поворота",
       placed: "новых клеток под фигурой",
       captured: "клеток, которые заберёт окружение",
+      zone: "в каких пределах лежат эти клетки",
       enemy: "сколько из них сейчас чужие",
       out: "буквы игроков, которые потеряют все клетки и выбудут",
       flags: "сколько флагов возьмёт ход",
@@ -61,8 +63,8 @@ export function jinchiGuide(rules: JinchiRules): PlayerGuide {
       capture.walls
         ? "Окружение: ваши клетки, стены и края делят карту на области. Среди областей, которых касается ваша территория, самая большая остаётся открытой, все меньшие становятся вашими. Поэтому отрезайте карман поменьше, а не пытайтесь обвести всё."
         : "Окружение: область ваша, если из неё нельзя дойти до края карты, не проходя по вашим клеткам. Стены не помогают замкнуть кольцо.",
-      capture.diagonal ? "Кольцо замыкает и касание углами: диагональная линия своих клеток дешевле прямой." : "Кольцо должно быть сплошным по сторонам: через угол область вытекает.",
-      ...(capture.opponents === "all" ? ["Окружение забирает и чужие клетки. Ищите узкие места соперника, где он зажат у края или стены, и проверяйте, не отрежет ли он вас."] : []),
+      capture.diagonal ? `Кольцо замыкает и касание углами${capture.walls ? ", в том числе своей клетки со стеной" : ""}: диагональная линия своих клеток дешевле прямой.` : "Кольцо должно быть сплошным по сторонам: через угол область вытекает.",
+      ...(capture.opponents === "all" ? ["Чужие клетки не служат границей: они входят в область и захватываются вместе с ней. Один ход может забрать большую часть карты, поэтому следите, где соперник вот-вот замкнёт линию. Ищите узкие места соперника, где он зажат у края или стены, и проверяйте, не отрежет ли он вас."] : []),
       "В начале тяните линию к середине и к проходам: длинный фронт даёт больше позиций и перекрывает путь соперникам. Заполнять безопасный тыл выгоднее в конце.",
       "Перед ходом представьте следующий бросок: удачная фигура оставляет место и для больших, и для узких прямоугольников. Некуда поставить — ход пропадает.",
       ...(flags.mode === "primary" ? [`Флаги важнее клеток${flags.target ? `: ${flags.target} дают победу сразу` : ""}. Считайте, кто дойдёт до каждого флага раньше.`] : flags.mode === "bonus" ? [`Флаг стоит ${flags.value} очков, сравнивайте крюк к нему с приростом клеток.`] : []),
@@ -117,7 +119,7 @@ export function jinchiState(view: JinchiView, seat: number): PlayerState {
         flags: view.flagCounts[player] || null, rerolls: view.rerollCharges[player] || null, noRotationNext: locked(player) || null, out: view.eliminated[player] || null })),
       freeCells: view.area - view.scores.reduce((sum, cells) => sum + cells, 0),
       objects: [...view.flags.map(({ x, y }) => ({ kind: "flag", x, y })), ...view.effects.map(({ kind, x, y, value }) => told({ kind, x, y, value }))],
-      events: recent.slice(-RECENT_EVENTS).map((event) => `${seatMark(event.seat)}: ${event.text}`),
+      events: recent.slice(-RECENT_EVENTS).map((event) => `${seatMark(event.seat)}: ${event.text}${event.x === undefined ? "" : ` в x ${event.x}, y ${event.y}`}`),
       overviewScale: scale > 1 ? scale : null,
     }),
   };
@@ -165,8 +167,10 @@ export function jinchiOutcome(view: JinchiView, seat: number, move: PlayerAction
   const value = (cell: EffectCell) => cell.kind === "cache" ? cell.value ?? 25 : cell.kind === "trap" ? -(cell.value ?? 15) : 0;
   const known = effects.filter((cell) => cell.kind !== "mystery");
   // Every column is present in every row, so the moves of a turn read as one table.
+  const span = (axis: (index: number) => number) => { const all = captured.map(axis); return `${all.reduce((a, b) => Math.min(a, b))}–${all.reduce((a, b) => Math.max(a, b))}`; };
   return {
-    placed, captured: captured.length,
+    size: `${width}×${height}`, placed, captured: captured.length,
+    zone: captured.length ? `x ${span((i) => i % view.width)}, y ${span((i) => Math.floor(i / view.width))}` : "",
     ...(view.rules.capture.opponents === "none" ? {} : { enemy: enemies, out: [...lost].filter(([owner, count]) => view.scores[owner] === count).map(([owner]) => seatMark(owner)).join("") }),
     ...(view.flags.length ? { flags } : {}),
     ...(view.effects.length ? { effects: known.map((cell) => value(cell) ? `${value(cell) > 0 ? "+" : "−"}${Math.abs(value(cell))}` : cell.kind === "reroll" ? "запасной бросок" : "скованность").join(", "),

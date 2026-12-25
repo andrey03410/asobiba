@@ -122,7 +122,7 @@ describe("Jinchi enclosure", () => {
     const s = board(ring.map((r, y) => y === 3 ? ".01...." : r.replace(/1/g, ".")));
     const next = move(s, 3, 3);
     expect(jinchi.playerOutcome(jinchi.view(s, 0), 0, { type: "place", fields: { x: 3, y: 3, rotated: false } }))
-      .toMatchObject({ enemy: 1, out: "B", points: next.points[0], placed: 1, captured: next.scores[0]! - s.scores[0]! - 1 });
+      .toMatchObject({ size: "1×1", zone: expect.stringMatching(/^x \d+–\d+, y \d+–\d+$/), enemy: 1, out: "B", points: next.points[0], placed: 1, captured: next.scores[0]! - s.scores[0]! - 1 });
     expect(next.cells[23]).toBe(0);
     expect(next.eliminated[1]).toBe(true);
     expect(next.result).toMatchObject({ reason: "last-player", winners: [0] });

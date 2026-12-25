@@ -22,6 +22,9 @@ export interface JinchiEvent {
   seat: number;
   type: "roll" | "place" | "skip" | "capture" | "eliminate" | "objects" | "reroll";
   text: string;
+  /** Top left corner of a placed rectangle. */
+  x?: number;
+  y?: number;
 }
 export interface JinchiState {
   width: number;
@@ -139,9 +142,9 @@ function canAnyoneGrow(state: JinchiState): boolean {
   return false;
 }
 
-function event(state: JinchiState, seat: number, type: JinchiEvent["type"], text: string): JinchiState {
+function event(state: JinchiState, seat: number, type: JinchiEvent["type"], text: string, at?: { x: number; y: number }): JinchiState {
   const id = (state.events.at(-1)?.id ?? -1) + 1;
-  return { ...state, events: [...state.events.slice(-99), { id, seat, type, text }] };
+  return { ...state, events: [...state.events.slice(-99), { id, seat, type, text, ...at }] };
 }
 
 function finish(state: JinchiState, reason: string, summary: string, forcedWinners?: number[]): JinchiState {
@@ -382,7 +385,7 @@ export const jinchi = defineGame({
         indices.push(i);
       }
     }
-    let next = event({ ...state, cells }, seat, "place", `Поставлен прямоугольник ${width}×${height}`);
+    let next = event({ ...state, cells }, seat, "place", `Поставлен прямоугольник ${width}×${height}`, { x: action.x, y: action.y });
     const { captured, enemies } = captureTerritory(next, seat);
     if (captured.length > 0) next = event(next, seat, "capture", `Окружено ${captured.length} клеток${enemies > 0 ? `, из них чужих — ${enemies}` : ""}`);
     const scores = [...state.scores];
