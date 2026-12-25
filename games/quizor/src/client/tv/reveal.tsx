@@ -4,7 +4,7 @@ import type { PublicAnswer, PublicField } from "../../game";
 import { Media, Shot, type Shown } from "./media";
 import { Chip, Cost, density, Dots, Head, HostBar, hasPictures, Points, seatStyle, Tile, type OptionItem } from "./parts";
 import type { Stage } from "./question";
-import { promptSize, verdictOf } from "./words";
+import { longestWord, promptSize, verdictOf } from "./words";
 
 const items = (list: unknown): OptionItem[] => (list ?? []) as OptionItem[];
 const value = (a: PublicAnswer, field: PublicField) => a.answers[field.id];
@@ -32,7 +32,7 @@ function Result(props: Stage & { shown: Shown; now: number; muted: boolean; paus
   if (one && !shown.visual) {
     if (one.type === "choice" || one.type === "multi") {
       const list = items(one.options), pics = hasPictures(list), right = solution?.correct, d = density(list);
-      return <div className={`q-res ${pics ? "q-a-pics" : list.length > 4 || one.type === "multi" ? "q-a-multi" : "q-a-choice"}`} data-d={d} style={{ "--cols": pics ? (list.length > 4 ? 3 : 2) : list.length > 7 ? 2 : 1 } as CSSProperties}>
+      return <div className={`q-res ${pics ? "q-a-pics" : list.length > 4 || one.type === "multi" ? "q-a-multi" : "q-a-choice"}`} data-d={d} style={{ "--lw": longestWord(list.map((o) => o.text).join(" ")), "--cols": pics ? (list.length > 4 ? 3 : 2) : list.length > 7 ? 2 : 1 } as CSSProperties}>
         {list.map((o, i) => <Tile key={o.id} item={o} index={i} className={right ? (right.includes(o.id) ? "is-ok" : "is-off") : ""} assetUrl={assetUrl} tail={who((v) => (Array.isArray(v) ? v.includes(o.id) : v === o.id), one)} />)}</div>;
     }
     if (one.type === "match" && solution?.pairs) {

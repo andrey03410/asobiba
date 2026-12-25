@@ -114,11 +114,35 @@
 - [`client/index.ts`](../../games/quizor/src/client/index.ts) — обычное и адресное превью:
   `{kind: "question"|"round"|"intro", id}`. StaticBoard — SVG, доверенное серверное
   превью Quizor загружает системный шрифт; пользовательский SVG-растеризатор прежний.
-- Пресеты: classic, board, presenter, blitz, estimate, solo. Судья AI виден в схеме,
+- Пресеты: classic, board, presenter, blitz, estimate, solo и пять вечеров у телевизора (`*-evening`). Судья AI виден в схеме,
   но отклоняется диагностикой; команды, рисунок, джокеры и горячий стул отложены.
 - Статическое превью Quizor встраивает фон текущего раунда через assetUrl/data URI, затем накладывает градиент для читаемости; будущие фоны не включаются.
 - `node scripts/verify-quizor.mjs` — настоящий MCP, SVG/WAV/импорт MP4, три PNG,
   две WS-сессии через особые вопросы/табло/финал, пауза, апелляция и файловый ACL.
+
+### Quizor: телевизор, телефоны и ИИ-ведущий
+
+- Включается обликом `visual.look`. Без него игра и её журналы прежние: новые правила движка живут под `s.screen`,
+  а его ставит только системная команда `screen`.
+- [`tv.ts`](../../games/quizor/src/tv.ts) — цена и штраф вопроса, решения хозяина, верный ответ словами, запреты облика (`checkLook`:
+  табло, финалы, особые вопросы, устные ответы, `vote`/`best`/`self`, свой темп). Тесты — `tv.test.ts`.
+- Заставка, раскрытие и счёт ждут `next`. `next`/`close`/`skip` несут `step`: опоздавшее нажатие молча игнорируется.
+  `regrade` меняет оценку любого сыгранного вопроса, `undo` вычитает ту же разницу и поэтому верен и позже.
+- `penalty` — одна цена ошибки на экране: лишние варианты в `multi` не снимают больше неё, авторская оценка `fail` сохраняет свою.
+- ИИ получает одно задание на вопрос: спорные тексты в `pending`, ответ — `verdict` со всеми парами seat+fieldId. Точное, выбор, числа
+  и порядок решает алгоритм. `questionId` ИИ берёт из полей формы: по нему отсеиваются опоздавшие решения.
+- Клиент — `src/client/tv/`: `screen.tsx` (экран 1280×720, клавиши), `question.tsx`, `reveal.tsx`, `cards.tsx` (заставка, счёт, итог, «ИИ решает», потеря ИИ),
+  `phone.tsx`, `phone-form.tsx`, `host.ts` (что доступно хозяину), `menu.tsx`, `static.tsx` (превью). Стили: `css-base.ts` — облики, `css.ts` — подстройка под данные.
+  Маршрут выбирает `Board.tsx`: живой ведущий-человек и квиз без облика видят прежнюю доску.
+- Телефон считает время реакции от появления живой кнопки: сервер отклоняет реакцию длиннее прошедшего времени.
+- Проверка: `node scripts/verify-quizor-tv.mjs`, `--browser --look manga` или `--preset speed-evening` открывает живое лобби.
+
+## Общие облики — `packages/looks`
+
+- [`looks.ts`](../../packages/looks/src/looks.ts) — палитры, шрифты и звук пяти обликов, [`portraits.ts`](../../packages/looks/src/portraits.ts) — рисованные портреты,
+  [`client/`](../../packages/looks/src/client/) — фоны, меню хозяина, часы, кнопки. Стили принимают префикс классов: `srt` у Раскладки, `qt` у Quizor.
+- Шрифты превью лежат в `packages/looks/fonts` (ttf), сайта — в `apps/web/public/fonts/sorting` (woff2).
+- Правка пакета меняет обе игры: проверяй и «Раскладку».
 
 ### Quizor: видео douga
 
@@ -204,8 +228,8 @@
   в каждый момент, [`Menu.tsx`](../../games/sorting/src/client/Menu.tsx) — боковое меню и шторка телефона, [`Phone.tsx`](../../games/sorting/src/client/Phone.tsx) и
   [`PhoneChoose.tsx`](../../games/sorting/src/client/PhoneChoose.tsx) — игрок, [`rounds.tsx`](../../games/sorting/src/client/rounds.tsx) — раскрытие и таблицы,
   [`Results.tsx`](../../games/sorting/src/client/Results.tsx) — итоги, [`StaticBoard.tsx`](../../games/sorting/src/client/StaticBoard.tsx) — превью.
-- [`looks.ts`](../../games/sorting/src/client/looks.ts) — облики `holo`, `manga`, `sakura`, `arcade`, `matsuri`. Новый облик: запись здесь (тоны и 8 цветов
-  игроков), формы в `css-looks.ts`, фон в `parts.tsx` и `StaticBoard.tsx`, палитра в `portraits.ts`, строка в `LOOKS`, руководстве и `themes`,
+- Облики `holo`, `manga`, `sakura`, `arcade`, `matsuri` общие с Quizor, см. [`packages/looks`](#общие-облики--packageslooks). Новый облик: запись в пакете (тоны и 8 цветов
+  игроков), фон в `scenery.tsx`, палитра в `portraits.ts`, формы в стилях обеих игр, `StaticBoard.tsx`, строка в `LOOKS`, руководстве и `themes`,
   шрифт woff2 для сайта и ttf для превью. Контраст проверяет тест.
 - Проверка: `node scripts/verify-sorting.mjs` — весь вечер через MCP и WebSocket, около минуты;
   `--browser --look manga --preset evening` открывает живое лобби для браузера.

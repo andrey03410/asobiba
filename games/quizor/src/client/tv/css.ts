@@ -26,6 +26,7 @@ const DATA_CSS = `
 .q-listen{flex:none!important;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:24px;cursor:pointer}
 .q-a-rank .q-dots{margin-left:auto!important;width:auto!important}.q-row p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.q-v-reveal[data-t=two] .q-row p{-webkit-line-clamp:1}
 .q-dot-more{background:var(--ink);color:var(--bg)}
+.q-res.q-a-choice .q-op{gap:9px;padding:8px 12px;font-size:clamp(15px,calc(100px/(var(--lw,8)*.58)),24px)}.q-res.q-a-choice .q-lt{width:34px;height:34px}.q-res.q-a-choice .q-dots{flex-wrap:wrap;justify-content:flex-end;max-width:62px;gap:4px}.q-res.q-a-choice .q-dot{width:28px;height:28px;font-size:16px}
 .q-a-choice.q-ans[data-d=l] .q-op{font-size:25px}.q-a-choice.q-ans[data-d=xl] .q-op{font-size:21px}.q-v-ask[data-m=both] .q-ans[data-d=l] .q-op{font-size:19px}
 .q-a-pics .q-lt{z-index:1}.q-qq h1{padding-bottom:.08em}
 /* a question on its own */
