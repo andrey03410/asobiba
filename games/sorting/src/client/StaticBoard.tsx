@@ -6,7 +6,7 @@ import type { SortingView } from "../game";
 import { heroes, type Category } from "../rules";
 import { categoryVerdict, chipGrid, clip, labelWidth, laneBoxes, verdict, type Box } from "./layout";
 import { ICON, LOOK, type Look } from "./looks";
-import { itemNoun, parseVisual, portraitSrc, shortName } from "./parts";
+import { buildTitle, itemNoun, parseVisual, portraitSrc, shortName } from "./parts";
 import { LineArt, pickVerdict } from "./rounds";
 
 const round = (w: number, h: number, r: number) => `M${r} 0H${w - r}Q${w} 0 ${w} ${r}V${h - r}Q${w} ${h} ${w - r} ${h}H${r}Q0 ${h} 0 ${h - r}V${r}Q0 0 ${r} 0Z`;
@@ -107,9 +107,9 @@ export function StaticBoard({ match, config, assetUrl }: BoardProps) {
       {frame(0, 0, 1280, 720, "rc", <><Back h={720} />{head(hero.label, `1 из ${heroes(block.categories).length}`)}
         {placed.map((p, s) => { const item = items.find((i) => p[i.id] === hero.id), x = 56 + s * cw + (cw - w) / 2; return <g key={s}><Seat seat={s} x={56 + s * cw + cw / 2 - Math.min(75, w / 2)} y={118} w={Math.min(150, w)} h={42} />{item && <><Face item={item} b={{ x, y: 178, w, h }} id={`rc${s}`} ring={said?.agreed.includes(item.id) ? tone : undefined} /><T x={x + w / 2} y={178 + h + 34} size={count > 4 ? 15 : 22} anchor="middle" body width={cw - 10}>{shortName(item)}</T></>}</g>; })}
         {said && <T x={640} y={676} size={36} anchor="middle" color={tone}>{said.text}</T>}</>)}
-      {frame(0, 744, 1280, 720, "bt", <><Back h={720} />{head("Кто что собрал", counter)}{names.map((_, s) => <Seat key={s} seat={s} x={280 + s * colW} y={100} w={Math.min(170, colW - 10)} h={36} />)}
-        {block.categories.map((c, r) => { const y = 148 + r * rowH; return <g key={c.id}><Panel b={{ x: 56, y, w: 1168, h: rowH - 8 }} radius={18} /><Glyph category={c} x={72} y={y + rowH / 2 - 18} size={28} color={look.tones[c.tone]} /><T x={110} y={y + rowH / 2 - 4} size={20} color={look.tones[c.tone]} width={160}>{c.label}</T>
-          {placed.map((p, s) => { const item = items.find((i) => p[i.id] === c.id), th = rowH - 20; return item ? <g key={s}><image href={portraitSrc(item.image, visual.look, assetUrl)} x={280 + s * colW} y={y + 6} width={th * .75} height={th} />{colW > 200 && <T x={292 + s * colW + th * .75} y={y + rowH / 2 - 4} size={17} body width={colW - th * .75 - 22}>{shortName(item)}</T>}</g> : null; })}</g>; })}</>)}
+      {frame(0, 744, 1280, 720, "bt", <><Back h={720} />{head(buildTitle(items), counter)}{names.map((_, s) => <Seat key={s} seat={s} x={280 + s * colW} y={100} w={Math.min(170, colW - 10)} h={36} />)}
+        {block.categories.map((c, r) => { const y = 148 + r * rowH; return <g key={c.id}><Panel b={{ x: 56, y, w: 1168, h: rowH - 8 }} radius={18} /><Glyph category={c} x={72} y={y + rowH / 2 - 18} size={28} color={look.tones[c.tone]} /><T x={110} y={y + rowH / 2 - 4} size={Math.min(20, 160 / (c.label.length * look.size * (look.em + .05)))} color={look.tones[c.tone]} width={164}>{c.label}</T>
+          {placed.map((p, s) => { const item = items.find((i) => p[i.id] === c.id), th = rowH - 20; return item ? <g key={s}><clipPath id={`bt${r}-${s}`}><rect x={280 + s * colW} y={y + 6} width={th * .75} height={th} /></clipPath><image href={portraitSrc(item.image, visual.look, assetUrl)} x={280 + s * colW} y={y + 6} width={th * .75} height={th} clipPath={`url(#bt${r}-${s})`} />{colW > 200 && <T x={292 + s * colW + th * .75} y={y + rowH / 2 - 4} size={17} body width={colW - th * .75 - 22}>{shortName(item)}</T>}</g> : null; })}</g>; })}</>)}
     </svg>;
   }
   const placements = table.map((c) => c.mode === "sort" ? c.placement : {}), item = items[0]!, card = { x: 56, y: 124, w: 390, h: 520 }, lanes = laneBoxes(block.categories.length, { x: 502, y: 124, w: 722, h: 520 }), note = verdict(item.id, placements, block.categories);
