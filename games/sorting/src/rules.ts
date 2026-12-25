@@ -74,7 +74,7 @@ const sortSchema = z.strictObject({
   categories: z.array(categorySchema).min(2).max(10),
   ordered: z.boolean().default(false).meta({ description: "Категории идут от лучшей к худшей: в финале строится общий тир-лист" }),
   perRound: z.int().min(1).max(6).default(3).meta({ description: "Сколько карточек в раунде" }),
-  reveal: z.enum(["card", "category"]).default("card").meta({ description: "Раскрытие: card — по карточкам, куда положил каждый. category — по категориям на одно место: что туда поставил каждый, потом таблица «кто что собрал». Каждая такая категория обязана быть заполнена, в any уходит только лишнее" }),
+  reveal: z.enum(["card", "category"]).default("card").meta({ description: "Раскрытие: card — по карточкам, куда положил каждый. category — по категориям на одно место: что туда поставил каждый, потом общая таблица. Каждая такая категория обязана быть заполнена, в any уходит только лишнее" }),
 });
 const pickSchema = z.strictObject({
   mode: z.literal("pick").meta({ description: "Выбрать несколько карточек из показанных: лучшего, топ, кого спасти" }),

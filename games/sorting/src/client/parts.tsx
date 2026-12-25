@@ -37,6 +37,8 @@ export function useFit(width: number, height: number) {
 
 /** How a card is called in running text: the first name of a person, the whole name of a work. */
 export const shortName = (item: PublicItem) => item.kind === "poster" ? item.name : item.name.split(" ")[0]!;
+/** The table after a reveal by category: a work is put together, people are placed. */
+export const buildTitle = (items: PublicItem[]) => items.every((item) => item.kind === "character") ? "Кто кого куда" : items.every((item) => item.kind === "poster") ? "Кто что собрал" : "Кто что куда";
 /** One word for everything on the table, for headings and counters. */
 export function itemNoun(items: PublicItem[]): string {
   return items.every((item) => item.kind === "character") ? "Персонаж" : items.every((item) => item.kind === "poster") ? "Название" : "Карточка";

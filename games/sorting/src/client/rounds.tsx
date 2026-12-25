@@ -6,7 +6,7 @@ import { heroes, type LookId } from "../rules";
 import type { Stage } from "./clock";
 import { categoryVerdict, verdict } from "./layout";
 import { LOOK } from "./looks";
-import { CategoryIcon, Chip, fitSize, Glyph, itemNoun, PortraitCard, seatStyle, shortName, Thumb, Tile, toneOf } from "./parts";
+import { buildTitle, CategoryIcon, Chip, fitSize, Glyph, itemNoun, PortraitCard, seatStyle, shortName, Thumb, Tile, toneOf } from "./parts";
 import { BuildTable, ResultTable, type Common } from "./Results";
 
 /** Everything a round shows to a whole room: choice, reveal and talk. A phone gets the same parts in its own proportions. */
@@ -165,7 +165,7 @@ function TopReview(props: RoundProps) {
     <WhoTable {...props} /></>;
 }
 const SortReview = (props: RoundProps & { block: SortPublic }) => <div className={`srt-area${props.block.reveal === "category" ? " is-built" : ""}`}>{props.block.reveal === "category" ? <BuildTable {...props} items={props.view.items} table={props.view.table!} /> : <ResultTable {...props} items={props.view.items} table={props.view.table!} />}</div>;
-export const reviewTitle = (view: SortingView) => view.block.mode === "sort" && view.block.reveal === "category" ? "Кто что собрал" : view.block.mode === "pick" ? view.block.ordered && view.block.pick > 1 ? view.title.length > 22 ? view.title : `${view.title}: итог` : view.title : view.title === view.block.title ? "Обсуждаем" : view.title;
+export const reviewTitle = (view: SortingView) => view.block.mode === "sort" && view.block.reveal === "category" ? buildTitle(view.items) : view.block.mode === "pick" ? view.block.ordered && view.block.pick > 1 ? view.title.length > 22 ? view.title : `${view.title}: итог` : view.title : view.title === view.block.title ? "Обсуждаем" : view.title;
 export function TvReview(props: RoundProps) {
   const { view, names } = props, { block } = view;
   if (block.mode === "sort") return <SortReview {...props} block={block} />;
