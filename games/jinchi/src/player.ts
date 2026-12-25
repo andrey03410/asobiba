@@ -141,7 +141,7 @@ export function jinchiActions(view: JinchiView, seat: number): PlayerActionForm[
   ];
 }
 
-export const jinchiMovesPerPage = (view: JinchiView): number => Math.max(4, Math.floor(OUTCOME_BUDGET / (view.width * view.height)));
+export const jinchiMovesPerPage = (view: JinchiView): number => Math.max(8, Math.floor(OUTCOME_BUDGET / (view.width * view.height)));
 
 export function jinchiOutcome(view: JinchiView, seat: number, move: PlayerActionForm): PlayerOutcome | null {
   if (move.type === "roll" || move.type === "reroll") return { unknown: "что выпадет на кубиках" };
