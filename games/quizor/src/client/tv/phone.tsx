@@ -42,6 +42,9 @@ const Message = ({ icon, title, children }: { icon?: ReactNode; title: string; c
 function Question({ view, look, names, connected, enabled, media, assetUrl, onAction, time }: { view: QuizorView; look: LookId; names: string[]; connected: boolean; enabled: boolean; media: ReactNode; assetUrl(id: string): string; onAction?: (action: unknown) => void; time: Countdown }) {
   const seat = view.seat!, answer = useAnswer(view, connected && enabled, onAction), top = <Top view={view} time={time} />, own = view.ownAnswer ? answerLine(view.fields, view.ownAnswer) : "", buzz = view.mode === "buzz", words = !view.prompt ? view.blocks.filter((b) => b.type === "text").at(-1)?.text : undefined;
   const opened = useRef(Date.now()), prompt = (view.prompt || (media && words)) && <h2 className="q-ptxt" data-long={(view.prompt || words)!.length > 90 || undefined}>{view.prompt || words}</h2>;
+  // The reaction is counted from the moment the button became live here: the question itself may have been on for longer.
+  const armed = enabled && view.answerOpenedAt != null && view.legal.includes("buzz");
+  useEffect(() => { if (armed) opened.current = Date.now(); }, [armed]);
   if (view.canAnswer) return <div className="q-ph" data-t={view.fields[0]?.type}>{top}{prompt}{media}
     <div className={`q-f${view.fields.length > 1 ? " q-f-many" : ""}`}>{buzz && <p className="q-first">Вы быстрее всех!</p>}{view.fields.map((f) => <div key={f.id} className="q-field">{view.fields.length > 1 && !["text", "list", "number"].includes(f.type) && <h3>{f.label}</h3>}<PhoneField field={f} value={answer.value[f.id]} disabled={!enabled} assetUrl={assetUrl} onChange={(v) => answer.change(f.id, v)} onEnter={answer.submit} alone={view.fields.length === 1} /></div>)}
       {view.fields.length > 1 && <p className="q-note">Можно заполнить не всё</p>}</div>

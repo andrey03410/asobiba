@@ -135,6 +135,13 @@ export function previewTarget(
     state.roundId = resolved.roundId;
     state.title =
       rules.rounds.find((r) => r.id === resolved.roundId)?.title ?? "Вопрос";
+    const at = rules.rounds.findIndex((r) => r.id === resolved.roundId);
+    if (state.screen && at >= 0) {
+      const ids = rules.rounds[at]!.questions.map((q) => q.id);
+      state.round = at;
+      state.queue = ids;
+      state.played = ids.slice(0, ids.indexOf(target.id) + 1);
+    }
   } else {
     const index = rules.rounds.findIndex((r) => r.id === target.id);
     if (index < 0)
