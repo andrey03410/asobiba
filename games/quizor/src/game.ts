@@ -5,6 +5,7 @@ import {
   defineGame,
   type GameContext,
   type GameControlContext,
+  type PlayerActionForm,
   type RoundResult,
   type SeriesProgress,
   type SetupContext,
@@ -39,12 +40,12 @@ import {
 } from "./judge";
 import {
   visualSchema,
-  checkVisual,
   THEMES,
   VISUAL_CATALOG,
   type QuizorVisual,
 } from "./visual";
 import { PRESETS } from "./presets";
+import { answerLine, checkLook, hostGrade, isCertain, penaltyOf, solutionOf, stakesOf, type Solution, type Stakes } from "./tv";
 import { attachVideo, quizorVideo, type PollSummary } from "./video";
 import { QUIZOR_GUIDE } from "./guide";
 
@@ -74,6 +75,7 @@ export const actionSchema = z.discriminatedUnion("type", [
     reactionMs: z.number().min(0).max(86400000),
   }),
   z.strictObject({ type: z.literal("pass") }),
+  z.strictObject({ type: z.literal("edit") }),
   z.strictObject({
     type: z.literal("transfer"),
     seat: seatSchema,
@@ -108,11 +110,14 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("next-block") }),
 ]);
 export type QuizorAction = z.output<typeof actionSchema>;
+/** The moment a page command was meant for: a late second press changes nothing. */
+const step = z.string().max(300).optional();
+const remarkText = z.string().trim().min(1).max(300);
 export const controlSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("pause") }),
   z.strictObject({ type: z.literal("resume") }),
-  z.strictObject({ type: z.literal("close") }),
-  z.strictObject({ type: z.literal("next") }),
+  z.strictObject({ type: z.literal("close"), step }),
+  z.strictObject({ type: z.literal("next"), step }),
   z.strictObject({ type: z.literal("next-block") }),
   z.strictObject({ type: z.literal("open") }),
   z.strictObject({
@@ -132,7 +137,28 @@ export const controlSchema = z.discriminatedUnion("type", [
     type: z.literal("extend-timer"),
     seconds: z.number().min(-86400).max(86400),
   }),
-  z.strictObject({ type: z.literal("skip") }),
+  z.strictObject({ type: z.literal("skip"), step }),
+  z.strictObject({ type: z.literal("screen"), shared: z.boolean(), online: z.boolean() }),
+  z.strictObject({ type: z.literal("screen-ready"), questionId: z.string().max(100) }),
+  z.strictObject({
+    type: z.literal("verdict"),
+    questionId: z.string().max(100),
+    grades: z.array(z.strictObject({
+      seat: seatSchema,
+      fieldId: z.string().max(100),
+      grade: z.string().max(100),
+      reason: z.string().trim().max(200).default(""),
+    })).min(1).max(500),
+    remark: remarkText.optional(),
+  }),
+  z.strictObject({ type: z.literal("remark"), questionId: z.string().max(100).nullable(), text: remarkText }),
+  z.strictObject({
+    type: z.literal("regrade"),
+    questionId: z.string().max(100),
+    seat: seatSchema,
+    grade: z.enum(["correct", "partial", "miss"]),
+  }),
+  z.strictObject({ type: z.literal("undo") }),
   z.strictObject({
     type: z.literal("award-all"),
     grade: z.string().max(100).default("correct"),
@@ -258,7 +284,12 @@ export interface PublicAnswer {
   correct: boolean;
   explanation: string;
   fields: FieldGrade[];
+  /** Who decided, when it was not the algorithm alone. */
+  by?: Judge;
+  /** Shared screen: the answer in one line. */
+  text?: string;
 }
+export type Judge = "ai" | "presenter" | "host";
 export interface HistoryEntry {
   blocks: Block[];
   fields: PublicField[];
@@ -272,6 +303,18 @@ export interface HistoryEntry {
   disclosed: boolean;
   /** Fields judged by `poll`: the shared opinion (task 07). */
   poll?: Record<string, PollSummary>;
+  /** Shared screen: what the question cost, the drawable answer and the host's remark (task 20). */
+  stakes?: Stakes;
+  solution?: Record<string, Solution>;
+}
+/** The last correction of the host, kept until the next one. */
+export interface Correction {
+  id: number;
+  text: string;
+  seat: number;
+  delta: number;
+  questionId: string | null;
+  before: PublicAnswer | null;
 }
 export interface QuizorEvent {
   id: number;
@@ -300,10 +343,24 @@ export interface QuizorView {
   /** A private presenter decision derived from the current game state. */
   agentTask?: {
     key: string;
-    kind: "grade" | "control";
+    kind: "grade" | "control" | "remark";
     actions: unknown[];
+    /** Commands with free fields: `fields` holds a JSON Schema for each of them. */
+    forms?: PlayerActionForm[];
     context: unknown;
   };
+  /** A quiz with a look: one screen for everybody, turned by the host (task 20). */
+  screen?: { shared: boolean; online: boolean };
+  /** Names this moment for the host's page commands. */
+  step?: string;
+  overall?: { number: number; count: number };
+  stakes?: Stakes | null;
+  solution?: Record<string, Solution>;
+  remark?: string;
+  /** Judging: answers already counted while the AI thinks about the rest. */
+  settled?: number;
+  canEdit?: boolean;
+  undo?: { id: number; seat: number; text: string } | null;
   /** The Douga scene playing now, and scenes the client may load early (task 07). */
   video?: VideoDirective | null;
   videoPreload?: VideoDirective[];
@@ -462,6 +519,11 @@ export interface QuizorState {
   finalRevealIndex: number;
   forcedWinner: number | null;
   tieIndex: number;
+  /** null: no shared screen was announced, the classic rules of pace apply. */
+  screen: { shared: boolean; online: boolean } | null;
+  remarks: Record<string, string>;
+  undo: Correction | null;
+  corrections: number;
 }
 type Ctx = GameContext<QuizorRules>;
 function mediaRefs(
@@ -495,7 +557,8 @@ function prepareOptions(s: QuizorState, ctx: Ctx) {
             ? field.right.map((o) => o.id)
             : [];
     if (!ids.length) continue;
-    if (settings(s).shuffleOptions === "shared")
+    // The letters on the screen and on the phones must agree.
+    if (settings(s).shuffleOptions === "shared" || s.screen)
       s.optionOrders[`${field.id}:shared`] = ctx.rng.shuffle(ids);
     else
       for (let i = 0; i < s.seats; i++)
@@ -547,6 +610,7 @@ function advanceIntro(s: QuizorState, ctx: Ctx) {
     s.blockIndex++;
     s.blockStartedAt = s.now;
     setDeadline(s, blockDuration(blocks[s.blockIndex]) / 1000);
+    holdIntro(s);
   } else afterIntro(s, ctx);
 }
 function advanceRevealBlock(s: QuizorState) {
@@ -571,6 +635,28 @@ const settings = (s: QuizorState): Settings =>
     ["quiz", s.rules.defaults],
     ["round", s.rules.rounds[s.round]?.settings],
   ).settings;
+/** With a look the pages are turned by the host, unless the author chose another pace. */
+function holds(s: QuizorState): boolean {
+  if (!s.screen) return false;
+  const { settings: cfg, provenance } = s.active ??
+    resolveSettings(["quiz", s.rules.defaults], ["round", s.rules.rounds[s.round]?.settings]);
+  return cfg.advance === "host" || provenance.advance === "game";
+}
+/** The title card stays; the clock of the round waits with it. */
+function holdIntro(s: QuizorState) {
+  if (s.phase !== "intro" || !holds(s) || s.blockIndex < (s.rules.rounds[s.round]?.intro.length ?? 0) - 1) return;
+  s.deadline = null;
+  s.roundDeadline = null;
+}
+/** Seats have no say in the pace while everybody looks at one screen. */
+const screenLeads = (s: QuizorState) => Boolean(s.screen?.shared && s.screen.online) && (s.phase === "preload" || holds(s));
+const stepOf = (s: QuizorState) =>
+  JSON.stringify([s.round, s.roundId, s.played.length, s.phase === "show" ? "answer" : s.phase, s.attemptCounts]);
+const remarkKey = (s: QuizorState) => s.phase === "intro" ? `round:${s.roundId}` : `question:${s.active?.question.id}`;
+const mayEdit = (s: QuizorState, seat: number) =>
+  Boolean(s.active) && (s.phase === "answer" || s.phase === "show") && s.submissions[seat] !== undefined &&
+  settings(s).mode !== "buzz" && s.players[seat]!.online && !s.personalClosed.includes(seat) &&
+  (settings(s).editable || (s.screen !== null && s.active!.provenance.editable === "game"));
 function presenterAssignment(s: QuizorState): "chooser" | "recipient" | null {
   if (s.presenterAssigned) return null;
   if (
@@ -659,6 +745,7 @@ function publicAnswer(seat: number, submission: Submission): PublicAnswer {
     correct: grade.correct,
     explanation: grade.explanation,
     fields: structuredClone(grade.fields),
+    ...(grade.by && { by: grade.by }),
   };
 }
 function cost(s: QuizorState, seat?: number): number {
@@ -844,7 +931,8 @@ function presenterFallback(s: QuizorState, ctx: Ctx) {
     setDeadline(s, settings(s).timers.selectionSeconds);
   else if (
     (s.phase === "reveal" || s.phase === "round-reveal") &&
-    s.deadline === null
+    s.deadline === null &&
+    !holds(s)
   )
     setDeadline(s, settings(s).timers.revealSeconds || 0.001);
 }
@@ -883,7 +971,8 @@ function beginContent(s: QuizorState) {
   s.blockStartedAt = null;
   s.answerOpenedAt = null;
   setDeadline(s, settings(s).timers.preloadSeconds);
-  if (!settings(s).timers.preloadSeconds) showNext(s);
+  const { blocks } = s.active!.question;
+  if (!settings(s).timers.preloadSeconds || (s.screen && !mediaRefs(blocks).length && !blocks.some((b) => b.type === "scene"))) showNext(s);
 }
 function showNext(s: QuizorState) {
   if (!s.active) return;
@@ -935,8 +1024,10 @@ function showNext(s: QuizorState) {
 }
 function beginQuestion(s: QuizorState, id: string, ctx: Ctx) {
   s.active = resolveQuestion(s.rules, id);
+  // One screen shows the question together with its media.
+  if (s.screen && s.active.provenance.answerOpen === "game") s.active.settings.answerOpen = "first";
   if (hasPresenter(s)) {
-    if (s.active.provenance.advance === "game")
+    if (s.active.provenance.advance === "game" && !s.screen)
       s.active.settings.advance = "presenter";
     if (s.active.provenance.judge === "game")
       s.active.settings.judge = "assisted";
@@ -1131,8 +1222,11 @@ function startRound(s: QuizorState, index: number, ctx: Ctx) {
     s,
     r.intro[0] ? Math.max(0.001, blockDuration(r.intro[0]) / 1000) : 0.001,
   );
+  holdIntro(s);
 }
 function afterIntro(s: QuizorState, ctx: Ctx) {
+  const roundSeconds = settings(s).timers.roundSeconds;
+  if (s.screen && s.roundDeadline === null && roundSeconds && !s.finalStarted) s.roundDeadline = s.now + roundSeconds * 1000;
   const r = s.rules.rounds[s.round];
   if (r?.format === "board" && !s.finalStarted) {
     s.phase = "board";
@@ -1217,6 +1311,7 @@ function endRound(s: QuizorState, ctx: Ctx) {
       s,
       settings(s).timers.revealSeconds || (s.presenterAlgorithm ? 0.001 : 0),
     );
+    if (holds(s)) s.deadline = null;
     return;
   }
   if (s.finalStarted) {
@@ -1408,6 +1503,7 @@ function reaggregate(s: QuizorState, seat: number) {
     doubtful: fields.some((f) => f.doubtful),
     fields,
     explanation: fields.map((f) => f.explanation).join("; "),
+    ...(sub.grade.by && { by: sub.grade.by }),
   };
 }
 function replaceGrade(
@@ -1416,6 +1512,7 @@ function replaceGrade(
   gradeId: string,
   fieldId?: string,
   points?: number,
+  decision: { by?: Judge; reason?: string } = {},
 ) {
   const sub = s.submissions[seat];
   if (!sub?.grade || !s.active) return false;
@@ -1429,7 +1526,7 @@ function replaceGrade(
     if (!f) return false;
     Object.assign(f, gradePoints(cfg, gradeId, sub.value), {
       doubtful: false,
-      explanation: "Решение судьи",
+      explanation: decision.reason || "Решение судьи",
     });
     if (points !== undefined) f.points = points;
     reaggregate(s, seat);
@@ -1440,6 +1537,7 @@ function replaceGrade(
     });
     if (points !== undefined) sub.grade.points = points;
   }
+  if (decision.by) sub.grade.by = decision.by;
   s.pending = s.pending.filter(
     (p) => p.seat !== seat || (fieldId !== undefined && p.fieldId !== fieldId),
   );
@@ -1513,6 +1611,8 @@ function closeQuestion(s: QuizorState, ctx: Ctx, deferScoring = false) {
         hasPresenter(s)
       )
         human = "presenter";
+      // On a shared screen the AI gets only what needs a reader.
+      if (human === "presenter" && s.screen && judge !== "presenter" && isCertain(f, sub.answers[f.field.id])) human = null;
       if (human && Object.keys(sub.answers).length)
         s.pending.push({ seat, fieldId: f.field.id, judge: human });
     }
@@ -1547,7 +1647,7 @@ function resumeJudgedBuzz(s: QuizorState): boolean {
   if (retry) {
     s.rejectedAttempts[seat] = structuredClone(sub);
     s.retryPenalty[seat] +=
-      sub.grade.points === 0 ? -sub.value : sub.grade.points;
+      sub.grade.points === 0 ? 0 - penaltyOf(cfg, sub.value) : sub.grade.points;
     delete s.submissions[seat];
     delete s.drafts[seat];
   }
@@ -1625,13 +1725,13 @@ function finishScores(s: QuizorState, ctx: Ctx) {
     else if (special === "risk-free" && !answer.correct)
       points = Math.max(0, points);
     else if (
-      cfg.mode === "buzz" &&
+      (cfg.mode === "buzz" || (cfg.penalty && s.active.fields.some((f) => f.settings.judge !== "poll"))) &&
       !sub.priorAttemptOnly &&
       !answer.correct &&
       answer.grade !== "silence" &&
       points === 0
     )
-      points = -sub.value;
+      points = 0 - penaltyOf(cfg, sub.value);
     if (answer.correct) {
       p.streak++;
       p.correct++;
@@ -1673,6 +1773,7 @@ function finishScores(s: QuizorState, ctx: Ctx) {
       : Math.max(0, before + points);
     answer.points = p.score - before;
     if (sub.grade) sub.grade.points = answer.points;
+    if (s.screen) answer.text = answerLine(s.active.fields.map((f) => f.field), answer.answers);
   }
   if (correct[0]) s.players[correct[0].seat].fastest++;
   if (!s.finalStarted) {
@@ -1722,6 +1823,7 @@ function finishScores(s: QuizorState, ctx: Ctx) {
     corrections: [],
     disclosed: cfg.reveal === "question",
     ...pollSummaries(s),
+    ...(s.screen && { stakes: stakesOf(s.active, cost(s)), solution: solutionOf(s.active) }),
   });
   s.phase = "reveal";
   s.revealStartedAt = s.now;
@@ -1732,7 +1834,7 @@ function finishScores(s: QuizorState, ctx: Ctx) {
     : null;
   s.ready = [];
   s.pending = [];
-  s.finalRevealIndex = s.finalStarted ? 0 : answers.length;
+  s.finalRevealIndex = s.finalStarted && !s.screen ? 0 : answers.length;
   setDeadline(
     s,
     cfg.reveal !== "question"
@@ -1745,7 +1847,8 @@ function finishScores(s: QuizorState, ctx: Ctx) {
           ),
         ),
   );
-  if (cfg.advance === "presenter" && hasPresenter(s)) s.deadline = null;
+  if (cfg.reveal === "question" && (holds(s) || (cfg.advance === "presenter" && hasPresenter(s)))) s.deadline = null;
+  else if (cfg.advance === "presenter" && hasPresenter(s)) s.deadline = null;
   else if (s.presenterAlgorithm && s.deadline === null) setDeadline(s, 0.001);
   event(s, "Вопрос завершён");
 }
@@ -1929,12 +2032,18 @@ function setup(ctx: SetupContext<QuizorRules>): QuizorState {
     finalRevealIndex: 0,
     forcedWinner: null,
     tieIndex: 0,
+    screen: null,
+    remarks: {},
+    undo: null,
+    corrections: 0,
   };
   startRound(s, 0, ctx);
   return s;
 }
 function setupNextRound(previous: QuizorState, ctx: SetupContext<QuizorRules>) {
   const s = setup(ctx);
+  s.screen = previous.screen;
+  holdIntro(s);
   const carryPresenter = previous.requirePresenterAssignment || previous.presenterAlgorithm;
   if (carryPresenter) {
     s.requirePresenterAssignment = previous.requirePresenterAssignment;
@@ -2228,6 +2337,7 @@ function applyAction(
   if (action.type === "appeal") {
     if (
       hasPresenter(s) ||
+      s.screen ||
       !cfg.appeals ||
       s.appeal ||
       s.appealAttempts.includes(`${action.questionId}:${action.seat}`) ||
@@ -2256,7 +2366,7 @@ function applyAction(
     return s;
   }
   if (action.type === "ready") {
-    if (!["intro", "preload", "reveal", "round-reveal"].includes(s.phase))
+    if (!["intro", "preload", "reveal", "round-reveal"].includes(s.phase) || screenLeads(s))
       return fail();
     if (!s.ready.includes(seat)) s.ready.push(seat);
     if (connected(s, alive(s)).every((i) => s.ready.includes(i))) {
@@ -2312,6 +2422,7 @@ function applyAction(
   if (action.type === "hurry") {
     const remaining = connected(s, s.eligible).filter((i) => !s.submissions[i]);
     if (
+      s.screen ||
       !s.submissions[seat] ||
       remaining.length < 1 ||
       remaining.length > 2 ||
@@ -2357,6 +2468,12 @@ function applyAction(
     s.buzzDeadline ??= s.now + cfg.buzzWindowMs;
     return s;
   }
+  if (action.type === "edit") {
+    if (!mayEdit(s, seat)) return fail("Ответ уже нельзя изменить");
+    s.drafts[seat] = s.submissions[seat].answers;
+    delete s.submissions[seat];
+    return s;
+  }
   if (action.type === "answer" || action.type === "draft") {
     if (!canAnswer(s, seat) || !validateAnswers(s, action.answers))
       return fail();
@@ -2396,7 +2513,7 @@ function applyAction(
         if (s.attemptCounts[seat] < cfg.attempts) {
           s.rejectedAttempts[seat] = structuredClone(s.submissions[seat]);
           s.retryPenalty[seat] +=
-            grade.points === 0 ? -s.submissions[seat].value : grade.points;
+            grade.points === 0 ? 0 - penaltyOf(cfg, s.submissions[seat].value) : grade.points;
           delete s.submissions[seat];
           delete s.drafts[seat];
         }
@@ -2668,6 +2785,19 @@ function applyAction(
   }
   return fail();
 }
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+/** Moves a score by the host's hand and remembers the way back. */
+function correct(s: QuizorState, seat: number, points: number, text: string, questionId: string | null = null, before: PublicAnswer | null = null) {
+  const player = s.players[seat], from = player.score;
+  player.score = settings(s).allowNegative ? from + points : Math.max(0, from + points);
+  s.undo = { id: ++s.corrections, text, seat, delta: player.score - from, questionId, before };
+  event(s, `Хозяин: ${text}`, seat);
+}
+/** Keeps the totals of the evening in step with a changed answer. */
+function count(s: QuizorState, answer: PublicAnswer, sign: 1 | -1) {
+  if (answer.correct) s.players[answer.seat].correct += sign;
+  else if (answer.grade === "partial") s.players[answer.seat].partial += sign;
+}
 function applyControl(
   state: QuizorState,
   raw: unknown,
@@ -2686,6 +2816,7 @@ function applyControl(
     betweenRounds &&
     (ctx.role !== "system" ||
       (action.type !== "presence" &&
+        action.type !== "screen" &&
         action.type !== "presenter-presence" &&
         action.type !== "presenter-algorithm"))
   )
@@ -2722,6 +2853,13 @@ function applyControl(
     }
     return s;
   }
+  if (action.type === "screen") {
+    if (ctx.role !== "system") return fail();
+    const first = s.screen === null;
+    s.screen = { shared: action.shared, online: action.online };
+    if (first && !betweenRounds) holdIntro(s);
+    return s;
+  }
   if (ctx.role === "system" || s.phase === "done") return fail();
   if (action.type === "pause") {
     if (!s.paused) {
@@ -2740,7 +2878,69 @@ function applyControl(
     return s;
   }
   if (s.paused) return actionError("paused", "Партия на паузе");
-  if (ctx.role === "host" && action.type !== "close") return fail();
+  if (ctx.role === "host") {
+    if (!s.screen) { if (action.type !== "close") return fail(); }
+    else if (!["close", "next", "skip", "extend-timer", "adjust-score", "regrade", "undo", "screen-ready"].includes(action.type)) return fail();
+  }
+  if ("step" in action && action.step !== undefined && action.step !== stepOf(s)) return s;
+  if (action.type === "screen-ready") {
+    if (ctx.role !== "host") return fail();
+    if (s.phase === "preload" && s.active?.question.id === action.questionId) showNext(s);
+    return s;
+  }
+  if (action.type === "verdict") {
+    const pending = s.pending.filter((p) => p.judge === "presenter");
+    if (ctx.role !== "presenter" || s.phase !== "judging" || s.active?.question.id !== action.questionId) return fail();
+    const key = ({ seat, fieldId }: { seat: number; fieldId: string }) => JSON.stringify([seat, fieldId]);
+    const asked = new Set(pending.map(key)), given = action.grades.map(key);
+    const missing = pending.filter((p) => !given.includes(key(p)));
+    if (missing.length) return actionError("verdict_incomplete", `Нет решения: ${missing.map((p) => `место ${p.seat}, поле ${p.fieldId}`).join("; ")}`);
+    if (given.length !== asked.size || given.some((k) => !asked.has(k))) return actionError("verdict_extra", "Решения нужны ровно по списку pending, по одному на ответ");
+    for (const { seat, fieldId, grade, reason } of action.grades) {
+      const cfg = s.active.fields.find((f) => f.field.id === fieldId)!.settings;
+      if (!cfg.grades.some((g) => g.id === grade)) return actionError("unknown_grade", `Неизвестная оценка ${grade}. Доступны: ${cfg.grades.map((g) => g.id).join(", ")}`);
+      replaceGrade(s, seat, grade, fieldId, undefined, { by: "ai", reason });
+    }
+    for (const seat of new Set(action.grades.map((g) => g.seat)))
+      s.submissions[seat].grade!.explanation = action.grades.filter((g) => g.seat === seat && g.reason).map((g) => g.reason).join("; ");
+    if (action.remark) s.remarks[remarkKey(s)] = action.remark;
+    afterPresenterGrading(s, ctx);
+    return s;
+  }
+  if (action.type === "remark") {
+    const about = s.phase === "intro" ? null : s.phase === "reveal" ? s.active?.question.id : undefined;
+    if (ctx.role !== "presenter" || !s.screen || about === undefined || about !== action.questionId) return fail();
+    s.remarks[remarkKey(s)] = action.text;
+    return s;
+  }
+  if (action.type === "regrade") {
+    const entry = s.history.find((h) => h.questionId === action.questionId && h.disclosed);
+    const answer = entry?.answers.find((a) => a.seat === action.seat);
+    if (ctx.role !== "host" || !entry?.stakes || !answer) return fail();
+    const cfg = resolveQuestion(s.rules, action.questionId).settings;
+    const next = hostGrade(cfg, entry.stakes, action.grade);
+    if (next.points === answer.points && next.correct === answer.correct && next.grade === answer.grade) return s;
+    const before = structuredClone(answer);
+    correct(s, action.seat, next.points - answer.points, `${signed(next.points)} вместо ${signed(answer.points)}`, action.questionId, before);
+    count(s, before, -1);
+    Object.assign(answer, next, { by: "host", explanation: "Решение хозяина" });
+    count(s, answer, 1);
+    return s;
+  }
+  if (action.type === "undo") {
+    const last = s.undo;
+    if (ctx.role !== "host" || !last) return fail();
+    s.players[last.seat].score -= last.delta;
+    if (last.before) {
+      const answers = s.history.find((h) => h.questionId === last.questionId)!.answers, i = answers.findIndex((a) => a.seat === last.seat);
+      count(s, answers[i], -1);
+      answers[i] = last.before;
+      count(s, last.before, 1);
+    }
+    s.undo = null;
+    event(s, "Правка отменена", last.seat);
+    return s;
+  }
   if (action.type === "close") {
     if (!["answer", "show", "preload"].includes(s.phase)) return fail();
     closeQuestion(s, ctx);
@@ -2751,8 +2951,8 @@ function applyControl(
       const pending = s.pending.filter(
         (p) =>
           p.judge === "presenter" &&
-          s.active?.fields.find((f) => f.field.id === p.fieldId)?.settings
-            .judge === "assisted",
+          (s.active?.fields.find((f) => f.field.id === p.fieldId)?.settings
+            .judge === "assisted" || ctx.role === "host"),
       );
       if (!pending.length) return fail();
       s.pending = s.pending.filter((p) => !pending.includes(p));
@@ -2795,7 +2995,7 @@ function applyControl(
   if (action.type === "grade") {
     if (
       !["judging", "reveal"].includes(s.phase) ||
-      !replaceGrade(s, action.seat, action.grade, action.fieldId, action.points)
+      !replaceGrade(s, action.seat, action.grade, action.fieldId, action.points, s.screen ? { by: "presenter" } : {})
     )
       return fail();
     if (s.phase === "judging") afterPresenterGrading(s, ctx);
@@ -2815,6 +3015,10 @@ function applyControl(
   }
   if (action.type === "adjust-score") {
     if (!s.players[action.seat]) return fail();
+    if (ctx.role === "host") {
+      correct(s, action.seat, action.delta, `${signed(action.delta)} к счёту`);
+      return s;
+    }
     s.players[action.seat].score += action.delta;
     event(
       s,
@@ -2992,6 +3196,7 @@ function legalHints(s: QuizorState, seat: number | null): string[] {
     return legal;
   if (
     ["intro", "preload", "reveal", "round-reveal"].includes(s.phase) &&
+    !screenLeads(s) &&
     !s.ready.includes(seat)
   )
     legal.push("ready");
@@ -3016,6 +3221,7 @@ function legalHints(s: QuizorState, seat: number | null): string[] {
   )
     legal.push("buzz");
   if (
+    !s.screen &&
     s.submissions[seat] &&
     ["show", "answer"].includes(s.phase) &&
     connected(s, s.eligible).some((i) => !s.submissions[i]) &&
@@ -3074,6 +3280,7 @@ function legalHints(s: QuizorState, seat: number | null): string[] {
   }
   if (
     !hasPresenter(s) &&
+    !s.screen &&
     settings(s).appeals &&
     !s.appeal &&
     s.history.some((h) => h.disclosed)
@@ -3264,7 +3471,7 @@ function view(s: QuizorState, seat: number | null): QuizorView {
     prompt:
       open &&
       s.active &&
-      (s.phase !== "show" || blockIndex >= s.active.question.blocks.length)
+      (s.phase !== "show" || blockIndex >= s.active.question.blocks.length || (s.screen && answerOpen))
         ? s.active.question.prompt
         : "",
     blocks: structuredClone(blocks),
@@ -3384,6 +3591,7 @@ function view(s: QuizorState, seat: number | null): QuizorView {
         ? s.active.question.blocks.slice(Math.max(0, blockIndex + 1))
         : [];
   attachVideo(out, s.rules, upcoming);
+  if (s.screen) screenView(s, seat, out, open, current);
   if (s.paused) {
     out.video = null;
     out.videoPreload = [];
@@ -3399,6 +3607,68 @@ function view(s: QuizorState, seat: number | null): QuizorView {
     delete out.selfReference;
   }
   return out;
+}
+/** What the shared screen and the phones draw on top of the classic view. */
+function screenView(s: QuizorState, seat: number | null, out: QuizorView, open: boolean, current: HistoryEntry | undefined) {
+  const before = s.rules.rounds.slice(0, s.round), after = s.rules.rounds.slice(s.round + 1), size = (r: Round) => r.take ?? r.questions.length;
+  const earlier = before.reduce((n, r) => n + size(r), 0), revealing = s.phase === "reveal" || s.phase === "done";
+  out.screen = { ...s.screen! };
+  out.step = stepOf(s);
+  out.overall = { number: earlier + (s.finalStarted ? s.queue.length : s.played.length), count: earlier + s.queue.length + after.reduce((n, r) => n + size(r), 0) };
+  out.stakes = open && s.active ? stakesOf(s.active, cost(s)) : null;
+  if (revealing && current?.solution) out.solution = current.solution;
+  out.remark = s.remarks[remarkKey(s)] ?? "";
+  out.canEdit = seat !== null && mayEdit(s, seat);
+  out.undo = s.undo && { id: s.undo.id, seat: s.undo.seat, text: s.undo.text };
+  if (s.phase === "judging")
+    out.settled = Object.entries(s.submissions).filter(([i, sub]) => sub.grade?.correct && !s.pending.some((p) => p.seat === Number(i))).length;
+  if (s.phase !== "done") out.controls = ["pause", ...(["answer", "show", "preload"].includes(s.phase) ? ["close"] : ["next"]), ...(s.active && !revealing ? ["skip"] : []), "adjust-score", "regrade", ...(s.undo ? ["undo"] : [])];
+  // Fifty questions go to every phone with every change: the past keeps only its results.
+  out.events = [];
+  out.history = out.history.map((h) => {
+    if (h.questionId === current?.questionId) return h;
+    const { solution: _, ...rest } = h;
+    return { ...rest, blocks: [], fields: [], reveal: [], answers: h.answers.map((a) => ({ ...a, answers: {}, fields: [] })) };
+  });
+}
+const GRADE_REASON = { type: "string", maxLength: 200, description: "Причина в 2–6 словах, её видят игроки" };
+const REMARK = { type: "string", minLength: 1, maxLength: 300, description: "Реплика ведущего на общем экране: одна-две короткие фразы, до 200 знаков. Не раскрывай следующие вопросы" };
+/** One message of the AI per question: every disputed answer and a remark, or the remark alone. */
+function screenTask(s: QuizorState, context: Record<string, unknown>): QuizorView["agentTask"] {
+  const { active } = s;
+  if (s.phase === "judging" && active) {
+    const pending = s.pending.filter((p) => p.judge === "presenter");
+    if (!pending.length) return;
+    const ids = [...new Set(pending.map((p) => p.fieldId))], grades = [...new Set(ids.flatMap((id) => active.fields.find((f) => f.field.id === id)!.settings.grades.map((g) => g.id)))];
+    return {
+      key: JSON.stringify([s.startedAt, "verdict", active.question.id, s.attemptCounts]), kind: "grade", actions: [],
+      forms: [{ type: "verdict", description: "Реши все ответы из pending сразу. grades содержит каждую пару seat и fieldId ровно один раз", fields: {
+        questionId: active.question.id,
+        grades: { type: "array", minItems: pending.length, maxItems: pending.length, items: { type: "object", additionalProperties: false, required: ["seat", "fieldId", "grade", "reason"],
+          properties: { seat: { type: "integer" }, fieldId: { enum: ids }, grade: { enum: grades }, reason: GRADE_REASON } } },
+        remark: REMARK,
+      } }],
+      context: structuredClone({
+        ...context,
+        question: { id: active.question.id, prompt: active.question.prompt, reference: reference(active), blocks: active.question.blocks },
+        stakes: stakesOf(active, cost(s)),
+        fields: ids.map((id) => { const { field, settings: cfg } = active.fields.find((f) => f.field.id === id)!; return { field, grades: cfg.grades, strictness: cfg.strictness }; }),
+        pending: pending.map(({ seat, fieldId }) => ({ seat, fieldId, answer: s.submissions[seat]?.answers[fieldId] ?? null })),
+      }),
+    };
+  }
+  const about = s.phase === "intro" ? null : s.phase === "reveal" ? active?.question.id : undefined;
+  if (about === undefined || s.remarks[remarkKey(s)]) return;
+  const entry = about === null ? undefined : s.history.at(-1);
+  return {
+    key: JSON.stringify([s.startedAt, "remark", s.roundId, about]), kind: "remark", actions: [],
+    forms: [{ type: "remark", description: about === null ? "Поздоровайся и скажи, как будешь судить" : "Прокомментируй ответы. Игра не ждёт реплику: хозяин может листнуть раньше", fields: { questionId: about, text: REMARK } }],
+    context: structuredClone({
+      ...context,
+      ...(entry && { reference: entry.reference, answers: entry.answers.map(({ seat, text, points, correct }) => ({ seat, answer: text, points, correct })) }),
+      last: about !== null && !s.remaining.length && s.round + 1 >= s.rules.rounds.length,
+    }),
+  };
 }
 function presenterTask(s: QuizorState): QuizorView["agentTask"] {
   if (!hasPresenter(s) || s.paused || s.phase === "done") return;
@@ -3419,7 +3689,9 @@ function presenterTask(s: QuizorState): QuizorView["agentTask"] {
     players,
   };
 
-  if (s.phase === "judging" && active && question) {
+  const spoken = s.screen ? screenTask(s, context) : undefined;
+  if (spoken?.kind === "grade") return spoken;
+  if (!s.screen && s.phase === "judging" && active && question) {
     const pending = s.pending.filter((p) => p.judge === "presenter");
     const target = pending[0];
     if (!target) return;
@@ -3478,7 +3750,7 @@ function presenterTask(s: QuizorState): QuizorView["agentTask"] {
     actions = [{ type: "open" }];
   else if (
     (s.phase === "reveal" || s.phase === "round-reveal") &&
-    s.deadline === null && s.blockDeadline === null
+    s.deadline === null && s.blockDeadline === null && !holds(s)
   )
     actions = [{ type: "next" }];
   else if (
@@ -3487,7 +3759,7 @@ function presenterTask(s: QuizorState): QuizorView["agentTask"] {
     (!players[s.chooser]?.online || players[s.chooser].out)
   )
     actions = s.remaining.map((questionId) => ({ type: "select", questionId }));
-  if (!actions.length) return;
+  if (!actions.length) return spoken;
   return {
     key: JSON.stringify([
       s.startedAt, actions[0].type, s.phase, question?.id ?? s.roundId,
@@ -3495,6 +3767,7 @@ function presenterTask(s: QuizorState): QuizorView["agentTask"] {
     ]),
     kind: "control",
     actions,
+    ...(spoken && { forms: spoken.forms }),
     context: structuredClone({
       ...context,
       assignment,
@@ -3707,11 +3980,11 @@ export const quizor = defineGame<
   actionSchema,
   seats: (rules) => rules.players,
   checkRules,
-  checkVisual,
+  checkVisual: checkLook,
   setup,
   setupNextRound,
   currentSeats: (s) =>
-    s.players.flatMap((_, i) => (legalHints(s, i).length ? [i] : [])),
+    s.players.flatMap((_, i) => (legalHints(s, i).length || (s.screen && mayEdit(s, i)) ? [i] : [])),
   turnId: (s) =>
     `${s.phase}:${s.active?.question.id ?? s.roundId}:${s.blockIndex}:${s.answering ?? ""}`,
   turnBudgetSeconds: () => 0,

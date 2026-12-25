@@ -30,6 +30,8 @@ export interface QuestionGrade {
   doubtful: boolean;
   fields: FieldGrade[];
   explanation: string;
+  /** Set when a person or the AI decided (task 20). */
+  by?: "ai" | "presenter" | "host";
 }
 const NUMBERS: Record<string, string> = {
   ноль: "0",
