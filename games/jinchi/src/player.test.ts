@@ -1,10 +1,9 @@
 import { createRng, isActionError, Match, movePage, presetDocument } from "@asobiba/sdk";
 import { describe, expect, it } from "vitest";
 import { jinchi, type JinchiView } from "./game";
-import { PRESETS } from "./presets";
 
 function* turns(presetId: string, count: number, patch: Record<string, unknown> = {}, seed = 5) {
-  const base = presetDocument(jinchi, PRESETS.find((preset) => preset.id === presetId));
+  const base = presetDocument(jinchi, jinchi.presets.find((preset) => preset.id === presetId)!);
   const config = { ...base, rules: jinchi.rulesSchema.parse({ ...base.rules as object, ...patch }) };
   const match = Match.start({ game: jinchi, config, seats: jinchi.seats(config.rules).min, seed, startedAt: 0 }), rng = createRng(9);
   for (let i = 0; i < count && match.currentPhase === "playing"; i++) {
