@@ -265,7 +265,8 @@ function PixelImage({
   );
 }
 
-function Content({
+/** One block. The looks place it by themselves, `Blocks` keeps the classic column. */
+export function Content({
   block,
   now,
   startedAt,

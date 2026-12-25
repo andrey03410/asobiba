@@ -11,8 +11,9 @@ import {
 import type { ComponentType } from "react";
 import { quizor, type QuizorState } from "../game";
 import { resolveQuestion, type QuizorRules } from "../rules";
-import { QuizorBoard, QuizorSeatIcon } from "./Board";
+import { hasLook, QuizorBoard, QuizorSeatIcon } from "./Board";
 import { QUIZOR_CSS } from "./css";
+import { TV_CSS } from "./tv/css";
 
 function matchView(state: QuizorState, seats: number): MatchView {
   const result = quizor.roundResult(state);
@@ -38,6 +39,12 @@ function matchView(state: QuizorState, seats: number): MatchView {
   };
 }
 
+/** A quiz with a look is played on a shared screen, and the preview shows it so. */
+function onScreen(config: ConfigDocument, state: QuizorState, ctx: Parameters<typeof quizor.setup>[0] extends infer C ? Omit<C, "round" | "firstSeat"> : never): QuizorState {
+  if (!hasLook(config)) return state;
+  const next = quizor.applyControl!(state, { type: "screen", shared: true, online: true }, { ...ctx, role: "system" } as Parameters<NonNullable<typeof quizor.applyControl>>[2]);
+  return isActionError(next) ? state : next;
+}
 export function previewMatch(
   config: ConfigDocument,
   moment: "start" | "end",
@@ -72,7 +79,7 @@ export function previewMatch(
     };
   }
   const ctx = { rules, seats, rng: createRng(seed), now: 0 };
-  let state = quizor.setup({ ...ctx, round: 1, firstSeat: 0 });
+  let state = onScreen(config, quizor.setup({ ...ctx, round: 1, firstSeat: 0 }), ctx);
   if (moment === "end")
     for (let n = 0; n < 5000 && !quizor.roundResult(state); n++) {
       const candidates = quizor
@@ -85,6 +92,10 @@ export function previewMatch(
       if (candidates.length) {
         const { seat, action } = ctx.rng.pick(candidates);
         const next = quizor.applyAction(state, seat, action, ctx);
+        if (isActionError(next)) break;
+        state = next;
+      } else if (state.screen && ["intro", "reveal", "round-reveal"].includes(state.phase)) {
+        const next = quizor.applyControl!(state, { type: "next" }, { ...ctx, role: "host" } as Parameters<NonNullable<typeof quizor.applyControl>>[2]);
         if (isActionError(next)) break;
         state = next;
       } else {
@@ -104,14 +115,8 @@ export function previewTarget(
 ): MatchView {
   const rules = config.rules as QuizorRules;
   const seats = Math.max(rules.players.min, Math.min(rules.players.max, 4));
-  const state = quizor.setup({
-    rules,
-    seats,
-    rng: createRng(seed),
-    now: 0,
-    round: 1,
-    firstSeat: 0,
-  });
+  const ctx = { rules, seats, rng: createRng(seed), now: 0 };
+  const state = onScreen(config, quizor.setup({ ...ctx, round: 1, firstSeat: 0 }), ctx);
   if (target.kind === "question") {
     let resolved;
     try {
@@ -157,7 +162,10 @@ export const quizorClient: GameClient<
   gameId: "quizor",
   Board: QuizorBoard,
   SeatIcon: QuizorSeatIcon,
-  css: QUIZOR_CSS,
+  css: QUIZOR_CSS + TV_CSS,
+  // A look draws everything itself; the desk of a human presenter stays classic.
+  stageHud: (config, role) => (hasLook(config, role) ? "own" : undefined),
+  stageResult: (config, role) => (hasLook(config, role) ? "board" : undefined),
   previewMatch,
   previewTarget,
 };

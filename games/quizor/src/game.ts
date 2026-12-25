@@ -222,6 +222,8 @@ export type PublicField = {
     media?: "image" | "audio";
     card?: string;
   }[];
+  /** match: one right item may fit several left ones. */
+  repeats?: boolean;
   /** Choice with a scene: where the player answers (frame, form or both). */
   pick?: "both" | "frame" | "form";
   left?: {
@@ -357,6 +359,8 @@ export interface QuizorView {
   stakes?: Stakes | null;
   solution?: Record<string, Solution>;
   remark?: string;
+  /** How the open question is answered; `buzz` asks for the first press. */
+  mode?: Settings["mode"];
   /** Judging: answers already counted while the AI thinks about the rest. */
   settled?: number;
   /** Title card: what the quiz costs in general. */
@@ -738,6 +742,9 @@ function reference(q: ResolvedQuestion): string {
       .join("; ")
   );
 }
+/** One readable line for everybody: the author's words, else the first right variant of each field. */
+const screenReference = (q: ResolvedQuestion) =>
+  q.question.answer ?? Object.values(solutionOf(q)).map((x) => x.text).filter(Boolean).join(" · ");
 function publicAnswer(seat: number, submission: Submission): PublicAnswer {
   const grade = submission.grade!;
   return {
@@ -1821,7 +1828,7 @@ function finishScores(s: QuizorState, ctx: Ctx) {
     questionId: s.active.question.id,
     roundId: s.roundId,
     prompt: s.active.question.prompt,
-    reference: reference(s.active),
+    reference: s.screen ? screenReference(s.active) : reference(s.active),
     reveal: structuredClone(s.active.question.reveal),
     answers,
     corrections: [],
@@ -3185,6 +3192,7 @@ function publicField(field: Field): PublicField {
       ...item,
       text: item.text || `Вариант ${index + 1}`,
     }));
+    if (new Set(Object.values(field.correct)).size < field.left.length) out.repeats = true;
   }
   if (field.type === "list") out.maxItems = field.maxItems;
   if (field.type === "point") out.asset = field.asset;
@@ -3631,6 +3639,7 @@ function screenView(s: QuizorState, seat: number | null, out: QuizorView, open: 
   out.step = stepOf(s);
   out.overall = { number: earlier + (s.finalStarted ? s.queue.length : s.played.length), count: earlier + s.queue.length + after.reduce((n, r) => n + size(r), 0) };
   out.stakes = open && s.active ? stakesOf(s.active, cost(s)) : null;
+  if (s.active) out.mode = settings(s).mode;
   if (revealing && current?.solution) out.solution = current.solution;
   out.remark = s.remarks[remarkKey(s)] ?? "";
   out.canEdit = seat !== null && mayEdit(s, seat);
