@@ -3653,11 +3653,12 @@ function screenView(s: QuizorState, seat: number | null, out: QuizorView, open: 
     out.settled = Object.entries(s.submissions).filter(([i, sub]) => sub.grade?.correct && !s.pending.some((p) => p.seat === Number(i))).length;
   if (s.phase !== "done") out.controls = ["pause", ...(["answer", "show", "preload"].includes(s.phase) ? ["close"] : ["next"]), ...(s.active && !revealing ? ["skip"] : []), "adjust-score", "regrade", ...(s.undo ? ["undo"] : [])];
   // Fifty questions go to every phone with every change: the past keeps only its results.
+  // A phone beside the screen needs none of it: only the host's page corrects past questions.
   out.events = [];
-  out.history = out.history.map((h) => {
+  out.history = out.history.filter((h) => seat === null || !s.screen!.shared || h.questionId === current?.questionId).map((h) => {
     if (h.questionId === current?.questionId) return h;
     const { solution: _, ...rest } = h;
-    return { ...rest, blocks: [], fields: [], reveal: [], answers: h.answers.map((a) => ({ ...a, answers: {}, fields: [] })) };
+    return { ...rest, blocks: [], fields: [], reveal: [], answers: h.answers.map((a) => ({ ...a, answers: {}, fields: [], explanation: "" })) };
   });
 }
 const GRADE_REASON = { type: "string", maxLength: 200, description: "Причина в 2–6 словах, её видят игроки" };

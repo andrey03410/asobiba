@@ -30,7 +30,7 @@ describe("Evenings", () => {
     for (let i = 0; i < 200 && g.view().phase !== "done"; i++) {
       const v = g.view(); seen.add(v.phase);
       const tv = g.html(null), phone = g.html(0);
-      expect(tv).toContain("qt-screen"); expect(phone).toContain("qt-phone");
+      expect(tv).toContain("qt-screen"); expect(phone).toContain("qt-phone"); expect(g.view(0).history.length).toBeLessThanOrEqual(1);
       if (v.phase === "answer" || v.phase === "show") {
         expect(JSON.stringify(g.view(0))).not.toContain('"solution"'); expect(tv).not.toContain("Правильный ответ");
         for (const seat of [0, 1, 2]) if (g.view(seat).legal.includes("pass")) expect(g.act(seat, { type: "pass" })).toEqual({ ok: true });
