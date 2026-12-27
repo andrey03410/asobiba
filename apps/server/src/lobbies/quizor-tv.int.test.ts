@@ -41,6 +41,7 @@ it("plays a question with a TV host, two phones and an AI that judges only the d
   const hello = await s.latest();
   expect((await s.ask()).instructions).toBe("Суди мягко");
   expect(hello.task).toMatchObject({ kind: "remark", actions: [], forms: [{ type: "remark" }] });
+  expect((hello.state as { players: { seat: number; name: string }[] }).players.map((p) => p.name).sort()).toEqual([anya.user.login, borya.user.login].sort());
   await expect(s.act(hello.cursor, { type: "next" })).rejects.toMatchObject({ status: 403 });
   await s.act(hello.cursor, { type: "remark", questionId: null, text: "Опечатки прощаю." });
   expect(s.view(anya).remark).toBe("Опечатки прощаю.");

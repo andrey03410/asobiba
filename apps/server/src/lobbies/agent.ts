@@ -3,8 +3,8 @@ import type { AgentRole, Match } from "@asobiba/sdk";
 import { isDeepStrictEqual } from "node:util";
 import { randomString, sha256 } from "../ids";
 
-/** Long enough for a bounded wait plus a decision. Disconnect is detected on the server. */
-const LEASE_MS = 45_000;
+/** A bounded wait plus a slow decision: a real model was silent for 35 s in the middle of a quiz. */
+const LEASE_MS = 90_000;
 const EVENT_LIMIT = 24;
 
 export interface PresenterTask {
@@ -71,9 +71,9 @@ export class LobbyAgent {
     this.notify();
   }
 
-  publish(role: AgentRole | undefined, matchId: string | null, match: Match | null): void {
+  publish(role: AgentRole | undefined, matchId: string | null, match: Match | null, names: readonly string[] = []): void {
     if (!role || this.status !== "connected") return;
-    const data = agentEvent(role, matchId, match);
+    const data = agentEvent(role, matchId, match, names);
     if (isDeepStrictEqual(data, this.previous)) return;
     this.previous = data;
     const { comment, ...state } = data;
@@ -129,11 +129,12 @@ export class LobbyAgent {
   }
 }
 
-function agentEvent(role: AgentRole, matchId: string | null, match: Match | null): EventData {
+function agentEvent(role: AgentRole, matchId: string | null, match: Match | null, names: readonly string[]): EventData {
   if (!match) return { kind: "waiting", matchId };
   const view = match.view(null);
   const { phase, round, rounds, scores, result, lastRound } = view;
-  const state = { phase, round, rounds, scores, result, lastRound };
+  // Seats are numbered from zero: without the names a presenter says "the second player".
+  const state = { phase, round, rounds, scores, result, lastRound, players: names.map((name, seat) => ({ seat, name })) };
   if (role === "presenter") {
     if (phase === "finished") return { kind: "finished", matchId, state };
     const task = (match.view(null, "presenter").game as { agentTask?: PresenterTask }).agentTask;

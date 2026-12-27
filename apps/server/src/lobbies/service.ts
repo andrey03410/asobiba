@@ -1318,7 +1318,7 @@ export class LobbyService {
 
   private publishMatch(room: Room) {
     room.revision++;
-    room.agent.publish(room.agentAssignment?.role, room.matchId, room.match);
+    room.agent.publish(room.agentAssignment?.role, room.matchId, room.match, room.seatNames);
     for (const bot of room.bots.values()) bot.notify();
     for (const sub of room.subscribers) this.sendMatch(room, sub);
   }
