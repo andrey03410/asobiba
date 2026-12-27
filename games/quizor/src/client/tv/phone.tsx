@@ -60,10 +60,10 @@ function Question({ view, look, names, connected, enabled, media, assetUrl, onAc
       : media ? <>{prompt}<Message title="Скоро ответы" /></> : <Message title="Смотрите на экран"><p>Вопрос уже на телевизоре</p></Message>}</div>;
 }
 
-function Result({ view, ai, media }: { view: QuizorView; ai: boolean; media: ReactNode }) {
+function Result({ view, ai, media, note }: { view: QuizorView; ai: boolean; media: ReactNode; note?: string }) {
   const mine = view.answers.find((a) => a.seat === view.seat), v = mine ? verdictOf(mine, view) : null, me = view.players.find((p) => p.seat === view.seat), text = view.reference;
   return <><div className="q-msg" role="status">{v ? <><div className="q-okm"><MarkIcon mark={v.mark} /></div><h1>{signed(v.points)}</h1><p className="q-mine">{mine!.text ? v.text : "Нет ответа"}</p><p>{v.by && <b className={`q-by${v.by === "host" ? " q-by-host" : ""}`}>{judgeName(v.by, ai)}</b>}{mine!.text || v.by ? v.reason : ""}</p></> : <h1>Раскрытие</h1>}</div>
-    {media}{text && <div className="q-right"><small>Правильный ответ</small><strong>{text}</strong></div>}
+    {media}{text && <div className="q-right"><small>Правильный ответ</small><strong>{text}</strong>{note && <p>{note}</p>}</div>}
     <div className="q-sum"><span>Всего</span><b>{me?.score ?? "—"}</b></div></>;
 }
 
@@ -94,7 +94,7 @@ export function Phone(props: BoardProps) {
     : page(<>{chip}<Message title={led ? "Вы в игре" : view.title}><p>{led ? "Смотрите на телевизор: скоро первый вопрос" : view.overall ? `${view.overall.count} ${plural(view.overall.count, "вопрос", "вопроса", "вопросов")}` : ""}</p></Message>{remark}</>, "q-ph-msg");
   else if (view.phase === "preload") body = page(<>{chip}<Message title="Готовим вопрос" />{!led && <Preloader key={view.questionId} files={view.preload ?? []} assetUrl={assetUrl} onReady={() => onAction?.({ type: "ready", questionId: view.questionId ?? undefined, phase: "preload" })} />}</>, "q-ph-msg");
   else if (view.phase === "judging") body = page(<><Top view={view} time={null} /><Message icon={<MarkIcon mark="ok" />} title={ai ? "ИИ проверяет" : "Ведущий проверяет"}>{view.ownAnswer && <p className="q-mine">{answerLine(view.fields, view.ownAnswer)}</p>}</Message></>, "q-ph-msg");
-  else if (view.phase === "reveal") { const mine = view.answers.find((a) => a.seat === seat); body = page(<><Top view={view} time={null} /><Result view={view} ai={ai} media={media} />{remark}{others}</>, `q-ph-res is-${mine ? verdictOf(mine, view).mark : "none"}${led ? "" : " is-own"}`); }
+  else if (view.phase === "reveal") { const mine = view.answers.find((a) => a.seat === seat); body = page(<><Top view={view} time={null} /><Result view={view} ai={ai} media={media} note={led ? undefined : shownMedia(view, now).texts.at(-1)?.block.text} />{remark}{others}</>, `q-ph-res is-${mine ? verdictOf(mine, view).mark : "none"}${led ? "" : " is-own"}`); }
   else if (view.phase === "round-reveal" || view.phase === "done") body = page(<>{chip}<Message title={!me ? "Конец" : view.phase === "done" && view.players.length === 1 ? points(me.score) : me.place === 1 ? (view.phase === "done" ? "Победа!" : "Вы первый!") : `${me.place}-е место`}>{me && view.players.length > 1 && <p>{points(me.score)}{view.totals?.[me.seat] ? `, верно ${view.totals[me.seat]!.correct} из ${view.overall?.count ?? view.history.length}` : ""}</p>}</Message>{remark}{table}</>, "q-ph-msg");
   else body = <Question key={view.questionId} view={view} look={look} names={names} connected={connected} enabled={enabled} media={media} assetUrl={assetUrl} onAction={onAction} time={time} />;
 

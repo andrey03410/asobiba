@@ -28,7 +28,7 @@ const DATA_CSS = `
 .q-dot-more{background:var(--ink);color:var(--bg)}
 .q-res.q-a-choice .q-op{gap:9px;padding:8px 12px;font-size:clamp(15px,calc(100px/(var(--lw,8)*.58)),24px)}.q-res.q-a-choice .q-lt{width:34px;height:34px}.q-res.q-a-choice .q-dots{flex-wrap:wrap;justify-content:flex-end;max-width:62px;gap:4px}.q-res.q-a-choice .q-dot{width:28px;height:28px;font-size:16px}
 .q-a-choice.q-ans[data-d=l] .q-op{font-size:25px}.q-a-choice.q-ans[data-d=xl] .q-op{font-size:21px}.q-v-ask[data-m=both] .q-ans[data-d=l] .q-op{font-size:19px}
-.q-a-pics .q-lt{z-index:1}.q-qq h1{padding-bottom:.08em}
+.q-v-reveal .q-qq .q-why{margin-top:10px!important;max-width:1180px;font-size:25px;line-height:1.28;font-weight:700;color:var(--ink);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.q-v-reveal .q-qq .q-why[data-long]{font-size:21px}.q-a-pics .q-lt{z-index:1}.q-qq h1{padding-bottom:.08em}
 /* a question on its own */
 .q-v-ask[data-m=solo] .q-qq{text-align:center;align-self:center}.q-v-ask[data-m=solo] .q-qq h1{max-width:1100px;margin:0 auto}
 .qt-holo .q-v-ask[data-m=solo],.qt-sakura .q-v-ask[data-m=solo]{grid-template:56px minmax(0,1fr) 58px/1fr;grid-template-areas:"head" "qq" "pl"}
@@ -59,7 +59,7 @@ const DATA_CSS = `
 .qt-sakura .q-v-ask .q-med-image,.qt-sakura .q-v-ask .q-med-video{border-radius:28px!important}
 .qt-sakura .q-ans.q-a-pics .q-op{border-radius:36px;padding-top:62px}.qt-sakura .q-ans.q-a-pics .q-lt{top:12px}
 .qt-matsuri .q-ans.q-a-pics:not(:has(>:nth-child(5))){--cols:2!important}
-.qt-matsuri .q-v-ask .q-a-order:not(:has(>:nth-child(7))){--cols:2!important;height:min(100%,340px)}
+.qt-matsuri .q-v-ask .q-a-order:not(:has(>:nth-child(7))){--cols:2!important;height:min(100%,340px)}.qt-matsuri .q-v-ask .q-a-order:has(>:nth-child(5)):not(:has(>:nth-child(7))){height:100%;grid-auto-rows:minmax(0,1fr)}.qt-matsuri .q-v-ask .q-a-order:has(>:nth-child(5)):not(:has(>:nth-child(7))) .q-op{flex-direction:row;justify-content:flex-start;text-align:left;font-size:24px}.qt-matsuri .q-v-ask .q-a-order:has(>:nth-child(5)):not(:has(>:nth-child(7))) .q-lt{flex:none;width:48px;height:48px;font-size:26px}
 .qt-matsuri .q-v-ask .q-qq h1{-webkit-line-clamp:14}.qt-matsuri .q-v-ask .q-qq h1[data-long]{font:700 23px/1.25 "Douga Manrope"}
 .qt-arcade .q-rows[data-n=crowd] .q-row{padding:0 12px;gap:0 10px}.qt-arcade .q-rows[data-n=crowd] .q-chip{padding:1px 8px}.qt-arcade .q-v-ask[data-m=both] .q-a-choice{grid-template-columns:1fr;gap:14px}.qt-arcade .q-v-ask[data-m=both] .q-op{padding:4px 18px}
 /* the presenter and the button */
@@ -101,7 +101,7 @@ const DATA_CSS = `
 .q-f .q-op:disabled{opacity:.55}.q-f-num output[data-long]{font-size:calc(84px*var(--size))}
 .q-f-text textarea{width:100%;padding:14px 18px;font:700 20px "Douga Manrope";color:var(--ink);background:var(--panel);border:3px solid var(--line);border-radius:var(--r);outline:0;resize:none}.q-f-text textarea:focus{border-color:var(--accent)}
 .q-f-pt .q-art{aspect-ratio:auto;height:auto;container-type:inline-size;border:0;background:none}.q-f-pt .q-shot{width:100%}.q-f-pt .q-shot img{border:3px solid var(--line)}
-.q-tray button{overflow-wrap:anywhere}.q-slot .q-pic img,.q-tray .q-pic img{object-position:0 50%}.q-tray .q-pic img{object-position:50% 50%}
+.q-tray button{overflow-wrap:anywhere}.q-f-match[data-n=many]{gap:10px}.q-f-match[data-n=many] .q-slots{gap:7px}.q-f-match[data-n=many] .q-slot{grid-template-columns:minmax(0,.8fr) minmax(0,1fr);align-items:center;gap:10px;min-height:46px;padding:4px 12px}.q-f-match[data-n=many] .q-slot strong{font-size:16px;line-height:1.15;min-height:0;text-align:right}.q-f-match[data-n=many] .q-tray button{min-height:52px}.q-slot .q-pic img,.q-tray .q-pic img{object-position:0 50%}.q-tray .q-pic img{object-position:50% 50%}
 .qt-phone .q-med{flex:none;grid-area:auto;width:100%;height:auto;transform:none;margin:0;border-radius:14px}.qt-phone .q-med:not(.q-med-audio){aspect-ratio:16/9;max-height:34%}.qt-phone .q-med .q-art{height:100%}.qt-phone .q-med-audio{height:150px;padding:14px 18px;gap:10px}.qt-phone .q-med-audio p{font-size:15px}.qt-phone .q-wave{gap:3px}.qt-phone .q-med .qz-media-controls{bottom:10px}.qt-phone .q-med-audio .qz-media-controls{bottom:50%}.qt-phone .q-med .qz-media-controls button{min-height:44px;font-size:16px}
 .qt-phone .q-ph-res.is-own .q-msg{flex:0 1 auto}.q-ph-res.is-own .q-msg h1{font-size:calc(60px*var(--size))}.q-ph-res.is-own .q-okm{font-size:40px}.q-ph-res.is-own{overflow-y:auto}
 .q-others .is-ok>.q-pts{color:var(--ok)}.q-others .is-no>.q-pts{color:var(--no)}.q-others .is-part>.q-pts{color:var(--half)}.q-others .is-none>.q-pts{color:var(--muted)}.q-others{flex:1 1 auto;min-height:60px;overflow-y:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;align-content:start}.q-others li{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--panel);border-radius:var(--r)}.q-others .q-chip{font-size:calc(17px*var(--size));padding:4px 10px;max-width:40%}.q-others li>span:not(.q-chip){flex:1;min-width:0;font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.q-others .q-pts{margin-left:auto}.q-others .q-pts b,.q-others b.q-pts{font-size:calc(20px*var(--size))}

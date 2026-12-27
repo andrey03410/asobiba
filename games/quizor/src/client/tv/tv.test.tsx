@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { quizor, type QuizorView } from "../../game";
 import { previewMatch, quizorClient } from "../index";
+import { rulesSchema } from "../../rules";
 import { hostActions, nextText } from "./host";
 import { shownMedia } from "./media";
 import { canSend, middle, ready } from "./phone-form";
@@ -64,6 +65,20 @@ describe("The screen and the phone", () => {
     expect(g.html(null)).toMatch(/Английское название[\s\S]*Другой фильм[\s\S]*Боря, это про мотоциклы/); expect(g.html(1)).toContain("−50");
     g.host({ type: "regrade", questionId: "spirited", seat: 1, grade: "correct" });
     expect(g.html(1)).toContain("Решение хозяина"); expect(g.html(1)).toContain("+200");
+  });
+  it.each([
+    ["choice", { type: "choice", options: [{ id: "a", text: "Да", grade: "correct" }, { id: "b", text: "Нет" }] }],
+    ["multi", { type: "multi", options: [{ id: "a", text: "Да", correct: true }, { id: "b", text: "Нет", correct: false }] }],
+    ["order", { type: "order", items: [{ id: "a", text: "Раз" }, { id: "b", text: "Два" }], correct: ["a", "b"] }],
+    ["match", { type: "match", left: [{ id: "a", text: "Раз" }], right: [{ id: "b", text: "Два" }], correct: { a: "b" } }],
+    ["number", { type: "number", target: 5, min: 0, max: 10, input: "slider" }],
+    ["text", { type: "text", answers: [{ text: "Да" }] }],
+  ])("explains the right answer once under a %s question", (_type, field) => {
+    const base = config("facts-evening"), why = "Потому что так решил автор";
+    const g = game({ ...base, rules: rulesSchema.parse({ ...(base.rules as object), rounds: [{ id: "r", title: "Раунд", questions: [{ id: "q", prompt: "Почему?", fields: [{ id: "answer", ...field }], reveal: [{ type: "text", text: why }] }] }] }) } as unknown as ConfigDocument);
+    g.host({ type: "next" }); expect(g.html(null)).not.toContain(why);
+    g.host({ type: "close", step: g.view().step });
+    expect(g.view().phase).toBe("reveal"); expect(g.html(null).split(why)).toHaveLength(2);
   });
   it("lets a phone change an accepted answer until the question closes", () => {
     const g = game(config("facts-evening"));

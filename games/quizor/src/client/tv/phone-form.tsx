@@ -35,7 +35,7 @@ function Match({ field, value, disabled, assetUrl, onChange }: FieldProps) {
     if (map[current] !== id) next[current] = id;
     setPicked(null); onChange(next);
   };
-  return <div className="q-f-match"><div className="q-slots">{left.map((l, i) => { const to = right.find((r) => r.id === map[l.id]); return <button key={l.id} type="button" className={`q-slot${current === l.id ? " is-cur" : ""}${to ? " is-full" : ""}`} disabled={disabled} aria-pressed={current === l.id} onClick={() => setPicked(l.id)}><Picture item={l} assetUrl={assetUrl} /><span>{nameOf(l, i)}</span><strong>{to?.text ?? (current === l.id ? "выберите ниже" : "")}</strong></button>; })}</div>
+  return <div className="q-f-match" data-n={left.length > 4 ? "many" : undefined}><div className="q-slots">{left.map((l, i) => { const to = right.find((r) => r.id === map[l.id]); return <button key={l.id} type="button" className={`q-slot${current === l.id ? " is-cur" : ""}${to ? " is-full" : ""}`} disabled={disabled} aria-pressed={current === l.id} onClick={() => setPicked(l.id)}><Picture item={l} assetUrl={assetUrl} /><span>{nameOf(l, i)}</span><strong>{to?.text ?? (current === l.id ? "выберите ниже" : "")}</strong></button>; })}</div>
     <div className="q-tray">{right.map((r) => <button key={r.id} type="button" className={Object.values(map).includes(r.id) ? "is-used" : undefined} disabled={disabled || !current} onClick={() => put(r.id)}><Picture item={r} assetUrl={assetUrl} />{r.text}</button>)}</div></div>;
 }
 function NumberField({ field, value, disabled, onChange, onEnter }: FieldProps) {
