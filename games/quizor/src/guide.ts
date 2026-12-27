@@ -33,7 +33,7 @@ keepThemes,banOrder score/turn/secret,wins,bonus,directWinner,minimumWager.
 Общий экран: visual.look holo|manga|sakura|arcade|matsuri. Хозяин лобби становится телевизором, игроки отвечают с телефонов.
 С look вопрос виден сразу вместе с медиа, раскрытие и заставки раундов ждут «Дальше» на экране (advance:"auto" вернёт таймер),
 answerSeconds:0 играет без времени. Медиа идёт с телевизора: картинки blocks (до четырёх вместе), audio, video; текстовый блок станет подзаголовком.
-question.answer — ответ для раскрытия словами, reveal — картинка, видео или пояснение к нему. penalty — штраф за ошибку
+question.answer — ответ для раскрытия словами, reveal — картинка, видео или пояснение к нему: текстовый блок виден под вопросом при любом типе ответа. penalty — штраф за ошибку
 (по умолчанию 0, на кнопке цена вопроса). Порядок и пары перемешивает shuffleOptions:"shared", иначе они идут как в конфиге.
 В look нет табло, финалов, особых вопросов, oral, vote, best, self и pacing:"self".
 ИИ-ведущий: rules.presenter optional|required, defaults.judge:"assisted" и роль presenter у лобби. Точные совпадения, выбор, порядок,

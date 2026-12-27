@@ -24,6 +24,10 @@ function NumberLine({ field, view, look, names }: Stage & { field: PublicField }
     <div className="q-scale is-res"><i />{right && <em style={{ left: `${at(right[0]!)}%`, ...(right[0] !== right[1] ? { width: `${at(right[1]!) - at(right[0]!)}%`, marginLeft: 0 } : {}) }} />}{given.map((g, i) => <u key={g.seat} className={left(g) ? "is-left" : undefined} style={seatStyle(look, g.seat, { left: `${at(g.n)}%`, "--lift": lifts[i] })}>{label(g)}</u>)}{field.min !== undefined && <span>{field.min}</span>}{field.max !== undefined && <span>{field.max}</span>}</div></div>;
 }
 
+/** Fields whose right answer is a drawing: words of the reveal have no plate there and go under the question. */
+const drawn = (fields: PublicField[]) => fields.length === 1 && ["choice", "multi", "match", "order", "number", "point"].includes(fields[0]!.type);
+/** The author's explanation, when the drawing itself has no place for it. */
+export const noteOf = (view: Stage["view"], shown: Shown) => drawn(view.fields) && !shown.visual ? shown.texts.at(-1)?.block.text : undefined;
 /** What was right, drawn the way it was asked. */
 function Result(props: Stage & { shown: Shown; now: number; muted: boolean; paused: boolean; lobbyId?: string; clockOffset: number }) {
   const { view, look, names, assetUrl, shown } = props, one = view.fields.length === 1 ? view.fields[0]! : null, solution = one ? view.solution?.[one.id] : undefined;
@@ -62,10 +66,10 @@ export function Rows({ view, look, names, ai }: Pick<Stage, "view" | "look" | "n
 export const judgeName = (by: "ai" | "presenter" | "host", ai: boolean) => by === "host" ? "Хозяин" : by === "ai" || ai ? "ИИ" : "Ведущий";
 
 export function Reveal(props: Stage & { shown: Shown; now: number; muted: boolean; paused: boolean; lobbyId?: string; clockOffset: number; ai: boolean; host: Parameters<typeof HostBar>[0] }) {
-  const { view, look, names, ai, host } = props, prompt = view.history.at(-1)?.prompt || view.prompt;
+  const { view, look, names, ai, host } = props, prompt = view.history.at(-1)?.prompt || view.prompt, note = noteOf(view, props.shown);
   return <div className="qt-tv qt-page q-v-reveal" data-t={view.fields.length > 1 ? "two" : view.fields[0]?.type}>
     <Head view={view}><Cost view={view} /></Head>
-    <div className="q-qq"><h1 style={{ "--fs": `${prompt.length > 130 ? 19 : prompt.length > 46 ? 31 : 36}px` } as CSSProperties}>{prompt}</h1></div>
+    <div className="q-qq"><h1 style={{ "--fs": `${prompt.length > 130 ? 19 : prompt.length > 46 ? 31 : 36}px` } as CSSProperties}>{prompt}</h1>{note && <p className="q-why" data-long={note.length > 150 || undefined}>{note}</p>}</div>
     <Result {...props} /><Rows view={view} look={look} names={names} ai={ai} /><HostBar {...host} />
   </div>;
 }
