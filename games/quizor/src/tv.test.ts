@@ -257,6 +257,13 @@ describe("Quizor on a shared screen: the AI judges", () => {
     expect(t.control("presenter", { type: "remark", questionId: "q1", text: "Поздно" }).ok).toBe(false);
   });
 
+  it("tells the AI what the screen already explains", () => {
+    const t = start(quiz([{ ...pick("q1"), reveal: [{ type: "text", text: "Так решил автор." }] }]), { ai: true });
+    t.next();
+    t.answer(0, { a: "yes" }); t.answer(1, { a: "no" });
+    expect(t.task()).toMatchObject({ kind: "remark", context: { note: "Так решил автор." } });
+  });
+
   it("lets the host settle a question without waiting for the AI", () => {
     const t = start(quiz([text("q1", "Кира")]), { ai: true });
     t.next();

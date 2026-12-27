@@ -139,7 +139,11 @@ export function MatchStage({ lobby, match, config, client, mySeat, seatName, clo
   // The host chose how to go on without the AI. The match resumes once the server lets it.
   const lostPresenter = match.pause?.reason === "presenter-disconnected";
   const [goingOn, setGoingOn] = useState<"wait" | "algorithm" | null>(null);
-  useEffect(() => { if (!lostPresenter) setGoingOn(null); }, [lostPresenter]);
+  useEffect(() => {
+    // A shared screen waits by itself: nobody at the table has to notice that the AI is back.
+    if (!lostPresenter) setGoingOn(null);
+    else if (ownHud && needsPresenter) setGoingOn((now) => now ?? "wait");
+  }, [lostPresenter, ownHud, needsPresenter]);
   useEffect(() => {
     if (lostPresenter && goingOn && !needsPresenter && !busy) onPauseChange?.(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps

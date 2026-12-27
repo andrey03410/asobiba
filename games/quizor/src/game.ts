@@ -3707,7 +3707,7 @@ function screenView(s: QuizorState, seat: number | null, out: QuizorView, open: 
   });
 }
 const GRADE_REASON = { type: "string", maxLength: 200, description: "Причина в 2–6 словах, её видят игроки" };
-const REMARK = { type: "string", minLength: 1, maxLength: 300, description: "Реплика ведущего на общем экране: одна-две короткие фразы, до 200 знаков. Не раскрывай следующие вопросы" };
+const REMARK = { type: "string", minLength: 1, maxLength: 300, description: "Реплика ведущего на общем экране: одна-две короткие фразы. До 100 знаков печатается крупно, длиннее 200 не нужно. Игроков называй по именам из state.players. Не раскрывай следующие вопросы" };
 /** One message of the AI per question: every disputed answer and a remark, or the remark alone. */
 function screenTask(s: QuizorState, context: Record<string, unknown>): QuizorView["agentTask"] {
   const { active } = s;
@@ -3734,13 +3734,13 @@ function screenTask(s: QuizorState, context: Record<string, unknown>): QuizorVie
   }
   const about = s.phase === "intro" ? null : s.phase === "reveal" ? active?.question.id : undefined;
   if (about === undefined || s.remarks[remarkKey(s)]) return;
-  const entry = about === null ? undefined : s.history.at(-1);
+  const entry = about === null ? undefined : s.history.at(-1), note = active?.question.reveal.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" ");
   return {
     key: JSON.stringify([s.startedAt, "remark", s.roundId, about]), kind: "remark", actions: [],
-    forms: [{ type: "remark", description: about === null ? "Поздоровайся и скажи, как будешь судить" : "Прокомментируй ответы. Игра не ждёт реплику: хозяин может листнуть раньше", fields: { questionId: about, text: REMARK } }],
+    forms: [{ type: "remark", description: about === null ? "Поздоровайся и скажи, как будешь судить" : "Прокомментируй ответы игроков. На экране уже видны верный ответ, очки, счёт и note: не пересказывай их, а подметь интересное в ответах. Не обязательно о каждом игроке, шутки и построение фраз не повторяй. Игра не ждёт реплику: хозяин может листнуть раньше", fields: { questionId: about, text: REMARK } }],
     context: structuredClone({
       ...context,
-      ...(entry && { reference: entry.reference, answers: entry.answers.map(({ seat, text, points, correct }) => ({ seat, answer: text, points, correct })) }),
+      ...(entry && { reference: entry.reference, ...(note && { note }), answers: entry.answers.map(({ seat, text, points, correct }) => ({ seat, answer: text, points, correct })) }),
       last: about !== null && !s.remaining.length && s.round + 1 >= s.rules.rounds.length,
     }),
   };
